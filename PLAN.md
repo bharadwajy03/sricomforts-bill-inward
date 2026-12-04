@@ -311,16 +311,24 @@ Since the client always produces JPEG, PNG/WebP never reach Storage in practice.
 
 Each phase ends with `npx tsc --noEmit` and `npm run build` passing with zero errors (CLAUDE.md), and a manual check of the "Done when" items.
 
-### Phase 0 — Repository hygiene ✅ (local part done 05/12/2026)
+### Phase 0 — Repository hygiene ✅ (done 05/12/2026)
 - ✅ The project now has its own repository (`git init -b main`) with a `.gitignore`. `git status` inside the project shows only project files.
 - ⏳ Recommended: delete the stray, empty repository at `C:\Users\yerra\.git` (no commits, no remote).
-- ⏳ Connect GitHub: add the private repository as `origin`, make the first commit, and `git push -u origin main`.
+- ✅ Connected to GitHub: `origin` = https://github.com/bharadwajy03/sricomforts-bill-inward (private), branch `main`.
 
-### Phase 1 — Scaffold
-- `create-next-app` (App Router, TypeScript, Tailwind, ESLint, `src/` off, `@/*` alias).
-- `shadcn init`, add components: button, input, select, combobox/command, dialog, sheet, table, card, badge, form, calendar, popover, tabs, checkbox, sonner (toasts), dropdown-menu, skeleton.
-- Dependencies: `@supabase/supabase-js`, `@supabase/ssr`, `browser-image-compression`, `react-hook-form`, `zod`, `@hookform/resolvers`, `@tanstack/react-table`, `recharts`, `date-fns`, `exceljs` (for .xlsx; avoids the outdated `xlsx` npm package).
-- **Done when:** blank app builds and runs.
+### Phase 1 — Scaffold ✅ (done 05/12/2026)
+- Next.js **16.5** (App Router, Turbopack, TypeScript, Tailwind v4, ESLint), React 19.3.
+- shadcn/ui (Radix base, `radix-nova` style) with: button, input, label, select, command, dialog, sheet, table, card, badge, field, calendar, popover, tabs, checkbox, sonner, dropdown-menu, skeleton, textarea, switch, separator, tooltip, alert-dialog, scroll-area, avatar, input-group.
+- Libraries: `@supabase/supabase-js`, `@supabase/ssr`, `browser-image-compression`, `react-hook-form`, `zod` (v4), `@hookform/resolvers`, `@tanstack/react-table`, `recharts`, `date-fns`, `exceljs`.
+- Brand theme in `app/globals.css`: tokens `brand-navy`, `brand-blue`, `brand-cyan`. Primary buttons use `#0872b0`, a slightly darker brand blue chosen for WCAG AA contrast with white text (5.2:1). Charts use the brand palette.
+- Root layout: `lang="en-IN"`, tooltip provider, toast container, `noindex`. The logo is at `public/brand/sricomforts-logo.png`.
+- `npm run typecheck` (= `next typegen && tsc --noEmit`), `npm run lint` and `npm run build` all pass with no errors. `npm audit` reports 0 vulnerabilities; `uuid` is pinned via `overrides` to fix an advisory inherited from `exceljs`.
+
+**Next.js 16 / tooling notes that change the plan:**
+- `middleware.ts` is deprecated → use **`proxy.ts`** (exported function `proxy`) for Supabase session refresh and the `/login` redirect.
+- **Cache Components is on** (`cacheComponents: true`). Pages that read cookies/session or query Supabase per request must do so inside `<Suspense>` boundaries, or be marked dynamic. See `node_modules/next/dist/docs/app/guides/migrating-to-cache-components.md`.
+- shadcn's old `form` component is replaced by **`field`**. Forms use `react-hook-form` + `zod` with `Field`/`FieldLabel`/`FieldError`.
+- `lib/utils.ts` re-exports `cn` from the `cn` package (shadcn's own replacement for clsx + tailwind-merge).
 
 ### Phase 2 — Supabase setup
 - Create the Supabase project; `supabase init`; local dev via `supabase start` (Docker) or a hosted dev project.
@@ -337,7 +345,7 @@ Each phase ends with `npx tsc --noEmit` and `npm run build` passing with zero er
 - **Done when:** `supabase db reset` applies cleanly; SQL tests show a clerk session cannot approve, settle, delete settled bills or edit masters; the inward number increments correctly; a duplicate GS number without `is_split` is rejected.
 
 ### Phase 3 — Core library
-- `lib/supabase/client.ts`, `lib/supabase/server.ts`, `middleware.ts` (session refresh + redirect to `/login`).
+- `lib/supabase/client.ts`, `lib/supabase/server.ts`, `proxy.ts` (session refresh + redirect to `/login`; Next 16 name for middleware).
 - `lib/format.ts` — `formatINR()`, `formatDate()` (DD/MM/YYYY), `formatKB()`.
 - `lib/compressFile.ts` — per §1.9.
 - `lib/uploadAttachment.ts` — compress → upload → insert `attachments` row → return id; cleanup helper.
@@ -414,7 +422,7 @@ lib/
   supabase/  compressFile.ts  uploadAttachment.ts  format.ts  export.ts  database.types.ts
 supabase/
   migrations/  seed.sql  tests/
-middleware.ts
+proxy.ts
 ```
 
 ---
@@ -430,7 +438,7 @@ middleware.ts
 
 ## Branding
 
-- Logo source: `brand/sricomforts-logo.png` (1600×640, light-grey background, includes the tagline "calm. cool. comfortable…"). In Phase 1 it moves to `public/brand/`. For the header, prepare a cropped version with the background removed. Keep the full logo on the login page.
+- Logo: `public/brand/sricomforts-logo.png` (1600×640, light-grey background, includes the tagline "calm. cool. comfortable…"). For the header, prepare a cropped version with the background removed. Keep the full logo on the login page.
 - Palette sampled from the logo, used as Tailwind/shadcn theme tokens:
 
 | Token | Approx. hex | Use |

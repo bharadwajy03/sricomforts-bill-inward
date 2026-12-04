@@ -16,3 +16,8 @@ Thumbs.db
 *.log
 *.tsbuildinfo
 next-env.d.ts
+# testing
+/coverage
+# private keys / deploy
+*.pem
+.vercel
