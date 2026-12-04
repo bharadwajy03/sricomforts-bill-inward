@@ -39,6 +39,7 @@ This plan covers the database design (PRD §6.1) and the build order for the app
 | Column | Type | Notes |
 |---|---|---|
 | id | uuid PK | FK → `auth.users.id` on delete cascade |
+| email | text | Copied from auth at sign-up (for the Users tab) |
 | full_name | text not null | |
 | role | app_role not null default `clerk` | |
 | is_active | boolean default true | Inactive users fail every RLS check |
@@ -182,11 +183,10 @@ Written only by trigger. Read-only for everyone.
 | driver_id | uuid null | FK → `drivers` |
 | paid_on | date not null | |
 | payment_reference | text not null | UTR / cheque no. |
-| total_amount | numeric(12,2) not null | Sum of the linked bills, set by the RPC |
 | notes | text | |
 | audit columns | | |
 
-Check: exactly one of `contractor_id`, `driver_id` is set (`num_nonnulls(...) = 1`).
+Check: exactly one of `contractor_id`, `driver_id` is set (`num_nonnulls(...) = 1`). The paid total is **not stored**; `v_settlements` derives it from the linked bills, so it can never drift.
 
 #### `attendance_sheets` — monthly labor sheet details (PRD §3.D)
 | Column | Type | Notes |
@@ -229,11 +229,14 @@ bills 1──* bill_status_history      auth.users 1──1 profiles
 | `set_audit_fields()` | before insert/update on transactional tables | Fills `created_by/updated_by/updated_at` from `auth.uid()` |
 | `assign_inward_no()` | before insert on `bills` | `update inward_counters … set last_no = last_no + 1 returning last_no` (row lock → no duplicates under concurrent saves). Year comes from `inward_at` in `Asia/Kolkata`. Format: `SC-INW-{yyyy}-{0000}` |
 | `validate_bill()` | before insert/update on `bills` | Uses the bill type to enforce: site required when `requires_site`; Grow Smart no. required when `mandatory`; the party column matches `party_kind`; the referenced site/party is active (on insert); normalises `grow_smart_no` to upper-case |
-| `enforce_status_transition()` | before update on `bills` | Allowed moves: `inwarded ↔ matched_grow_smart` (clerk or admin); `matched_grow_smart → approved_for_payment` (admin); `approved_for_payment → settled` (admin); admin may step one status back. A clerk cannot change any field on a bill in `approved_for_payment` or `settled`. Stamps `matched_*`, `approved_*` |
-| `log_status_change()` | after update of `status` on `bills` | Inserts into `bill_status_history` |
-| `settle_bills(bill_ids uuid[], paid_on date, reference text, notes text)` | RPC, `security invoker` | Admin only. In one transaction it checks that all bills belong to the same contractor/driver and are not yet settled, inserts a `settlements` row, and sets `status='settled'`, `settled_on`, `payment_reference`, `settlement_id` on each bill. Returns the settlement id |
-| `grow_smart_lookup(q text)` | RPC | Returns matching bills (inward no., inward date, amount, status, site, type) for the lookup bar |
-| `attendance_tracker(p_month date)` | RPC | Active sites × month, left-joined to `attendance_sheets`/`bills` → site, project engineer, `received` boolean, helpers, man-days, amount, bill status |
+| `protect_profiles()` | before update on `profiles` | Blocks demoting/deactivating the last active admin |
+| `enforce_bill_workflow()` | before insert/update on `bills` | **Clerk:** may only set `inwarded` / `matched_grow_smart`, and cannot change any field once a bill is `approved_for_payment` or `settled`. **Admin:** any transition, e.g. approving a bill with no Grow Smart number straight from `inwarded`. `matched_grow_smart` requires a Grow Smart number. Leaving `settled` clears the settlement fields. `matched_*` / `approved_*` stamps always use server time and the session user |
+| `log_bill_status()` | after insert/update of `status` on `bills` | Inserts into `bill_status_history` (settlements note the payment reference) |
+| `settle_bills(p_bill_ids uuid[], p_paid_on date, p_reference text, p_notes text)` | RPC, `security invoker` | Admin only. Locks the bills, checks they belong to one contractor/driver and are not yet settled, inserts a `settlements` row, and sets `status='settled'`, `settled_on`, `payment_reference`, `settlement_id`. Returns the settlement id |
+| `record_attendance_sheet(...)` | RPC, `security invoker` | Labor Attendance "Record sheet": creates the attendance bill + `attendance_sheets` row in one transaction; defaults the submitter to the site's project engineer; refuses a second sheet for the same site and month |
+| `attendance_tracker(p_month date)` | RPC | Active sites × month, left-joined to `attendance_sheets`/`bills` → site, project engineer, `received` boolean, helpers, man-days, amount, bill status, attachment path |
+
+The Grow Smart lookup bar queries `v_bill_register` directly (`grow_smart_no ilike …`), so no separate RPC is needed.
 
 ### 1.6 Views (all `with (security_invoker = true)` so RLS still applies)
 
@@ -242,6 +245,7 @@ bills 1──* bill_status_history      auth.users 1──1 profiles
 | `v_bill_register` | Inward Register, exports | `bills` joined with type, category, site, party display name (staff/contractor/driver/party_name), attachment path |
 | `v_site_summary` | Site Tracker, dashboard table | Per site: bill count, total ₹, breakdown by bill type |
 | `v_party_ledger` | Credit Ledger, dashboard KPI | Per contractor/driver: bill count, total billed, total paid (settled), outstanding = billed − paid |
+| `v_settlements` | Credit Ledger history | Each payment with party name, bill count and derived total |
 | `v_storage_stats` | Dashboard storage card | Total original KB, total compressed KB, KB saved, % saved, file count |
 
 Dashboard KPIs for a date range are plain filtered aggregates over `v_bill_register`. No extra tables.
@@ -330,19 +334,18 @@ Each phase ends with `npx tsc --noEmit` and `npm run build` passing with zero er
 - shadcn's old `form` component is replaced by **`field`**. Forms use `react-hook-form` + `zod` with `Field`/`FieldLabel`/`FieldError`.
 - `lib/utils.ts` re-exports `cn` from the `cn` package (shadcn's own replacement for clsx + tailwind-merge).
 
-### Phase 2 — Supabase setup
-- Create the Supabase project; `supabase init`; local dev via `supabase start` (Docker) or a hosted dev project.
-- `.env.local`: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (no service-role key in the browser).
-- Migrations under `supabase/migrations/`, in order:
-  1. `0001_enums_and_masters.sql` — enums, profiles, categories, types, staff, sites, contractors, drivers
-  2. `0002_bills_and_attachments.sql` — attachments, settlements, bills, history, attendance_sheets, counters, indexes
-  3. `0003_functions_triggers.sql` — every trigger/RPC in §1.5
-  4. `0004_views.sql` — §1.6
-  5. `0005_rls.sql` — helpers + policies in §1.7
-  6. `0006_storage.sql` — bucket + storage policies in §1.8
-- `seed.sql` per §1.10.
-- Generate types: `supabase gen types typescript > lib/database.types.ts`.
-- **Done when:** `supabase db reset` applies cleanly; SQL tests show a clerk session cannot approve, settle, delete settled bills or edit masters; the inward number increments correctly; a duplicate GS number without `is_split` is rejected.
+### Phase 2 — Supabase setup ✅ (done 05/12/2026, local)
+- Local stack via Docker (`npm run db:start`), Supabase CLI 3.5.0 as a dev dependency, Postgres 17. Studio: http://127.0.0.1:54323.
+- `supabase/config.jsonc`: public sign-up **off** (users are created by an admin), passwords ≥ 10 characters with letters and digits.
+- Migrations in `supabase/migrations/`: `…01_enums_and_masters`, `…02_bills_and_attachments`, `…03_functions_triggers`, `…04_views`, `…05_rls`, `…06_storage`.
+- `supabase/seed.sql`: data per §1.10 (19 bills, inward numbers in date order; 1 settlement; current month attendance = 1 received / 2 pending).
+- `scripts/create-users.mjs`: creates or updates admin/clerk logins through the Admin API. It needs the secret key from the shell environment, never from `.env.local`.
+- `.env.local` (git-ignored) / `.env.example`: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (the new `sb_publishable_…` key that replaces the anon key).
+- `lib/database.types.ts` generated (`npm run db:types`).
+- **Verified:**
+  - `npm run db:test` → 30/30 pgTAP tests pass. They cover clerk/admin/deactivated/anonymous access, automatic inward numbers, the Grow Smart duplicate and split rules, mandatory site/GS/party, future bill dates, the status workflow, protection of settled bills, master-data write access, the attendance-type guard, `settle_bills` rules, ledger totals and the last-admin guard.
+  - Real storage API check: 200 KB JPEG accepted; 1.5 MB → 413; `text/plain` → 415; non-generated filename → 403; anonymous upload → 403; public URL → 400 (private); signed URL works; the uploader can delete their own unlinked file.
+- ⏳ Hosted Supabase project (Mumbai region): later, with `supabase link` + `supabase db push`.
 
 ### Phase 3 — Core library
 - `lib/supabase/client.ts`, `lib/supabase/server.ts`, `proxy.ts` (session refresh + redirect to `/login`; Next 16 name for middleware).
@@ -379,7 +382,7 @@ Each phase ends with `npx tsc --noEmit` and `npm run build` passing with zero er
 
 ### Phase 8 — Site Tracker (`/sites`)
 - Site picker → total bills, total ₹, breakdown by bill type, recent bills list.
-- Grow Smart lookup bar (`grow_smart_lookup` RPC): "Arrived ✓ on DD/MM/YYYY, ₹ amount, status" or "Not inwarded yet".
+- Grow Smart lookup bar (query on `v_bill_register`): "Arrived ✓ on DD/MM/YYYY, ₹ amount, status" or "Not inwarded yet".
 - **Done when:** lookup handles found / not found / split (multiple results).
 
 ### Phase 9 — Labor Attendance (`/attendance`)

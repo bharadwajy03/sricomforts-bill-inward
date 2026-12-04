@@ -1,0 +1,192 @@
+-- =============================================================================
+-- Database tests (pgTAP): roles, RLS, workflow and business rules.
+-- Run with:  npx supabase test db      (requires the seeded local database)
+-- Everything runs inside a transaction and is rolled back.
+-- =============================================================================
+begin;
+create extension if not exists pgtap with schema extensions;
+set search_path = public, extensions;
+
+select plan(30);
+
+-- ---------------------------------------------------------------------------
+-- Test users (profile rows are created by the on_auth_user_created trigger)
+-- ---------------------------------------------------------------------------
+insert into auth.users (id, instance_id, aud, role, email, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+values
+  ('aaaaaaaa-0000-4000-8000-000000000001', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
+   'admin.test@example.test', '{"role":"admin"}', '{"full_name":"Test Admin"}', now(), now()),
+  ('aaaaaaaa-0000-4000-8000-000000000002', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
+   'clerk.test@example.test', '{}', '{"full_name":"Test Clerk"}', now(), now()),
+  ('aaaaaaaa-0000-4000-8000-000000000003', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
+   'former.test@example.test', '{}', '{}', now(), now());
+
+update public.profiles set is_active = false where id = 'aaaaaaaa-0000-4000-8000-000000000003';
+
+select is(
+  (select string_agg(role::text, ',' order by email) from public.profiles where email like '%.test@example.test'),
+  'admin,clerk,clerk',
+  'Sign-up trigger creates profiles; admin role only via app_metadata'
+);
+
+-- ===========================================================================
+-- As the CLERK
+-- ===========================================================================
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"aaaaaaaa-0000-4000-8000-000000000002","role":"authenticated"}';
+
+select lives_ok($$
+  insert into public.bills (id, bill_type_id, applicable_to, site_id, staff_id, grow_smart_no, bill_date, amount, settlement_mode)
+  values ('99999999-0000-4000-8000-000000000001', '22222222-0000-4000-8000-000000000006', 'site',
+          '44444444-0000-4000-8000-000000000001', '33333333-0000-4000-8000-000000000003',
+          '  gs-2026-9001 ', current_date, 2500, 'engineer_reimbursement')
+$$, 'Clerk can inward a petrol bill');
+
+select matches(
+  (select inward_no from public.bills where id = '99999999-0000-4000-8000-000000000001'),
+  '^SC-INW-[0-9]{4}-0020$',
+  'Inward number is assigned automatically and continues the sequence'
+);
+
+select is(
+  (select grow_smart_no from public.bills where id = '99999999-0000-4000-8000-000000000001'),
+  'GS-2026-9001',
+  'Grow Smart number is trimmed and upper-cased'
+);
+
+select is(
+  (select created_by from public.bills where id = '99999999-0000-4000-8000-000000000001'),
+  'aaaaaaaa-0000-4000-8000-000000000002'::uuid,
+  'created_by is taken from the session'
+);
+
+select throws_ok($$
+  insert into public.bills (bill_type_id, applicable_to, site_id, staff_id, grow_smart_no, bill_date, amount, settlement_mode)
+  values ('22222222-0000-4000-8000-000000000006', 'site', '44444444-0000-4000-8000-000000000002',
+          '33333333-0000-4000-8000-000000000004', 'GS-2026-8841', current_date, 900, 'engineer_reimbursement')
+$$, '23505', null, 'Duplicate Grow Smart number is rejected unless marked as split');
+
+select lives_ok($$
+  insert into public.bills (bill_type_id, applicable_to, site_id, staff_id, grow_smart_no, is_split, bill_date, amount, settlement_mode)
+  values ('22222222-0000-4000-8000-000000000007', 'site', '44444444-0000-4000-8000-000000000002',
+          '33333333-0000-4000-8000-000000000002', 'GS-2026-8851', true, current_date, 1200, 'engineer_reimbursement')
+$$, 'A third split bill may reuse a split Grow Smart number');
+
+select throws_ok($$
+  insert into public.bills (bill_type_id, applicable_to, site_id, staff_id, bill_date, amount, settlement_mode)
+  values ('22222222-0000-4000-8000-000000000006', 'site', '44444444-0000-4000-8000-000000000001',
+          '33333333-0000-4000-8000-000000000003', current_date, 500, 'engineer_reimbursement')
+$$, 'P0001', 'A Grow Smart Unique Number is mandatory for "Petrol/Fuel Bill" bills.',
+   'Mandatory Grow Smart number is enforced');
+
+select throws_ok($$
+  insert into public.bills (bill_type_id, applicable_to, staff_id, grow_smart_no, bill_date, amount, settlement_mode)
+  values ('22222222-0000-4000-8000-000000000006', 'office', '33333333-0000-4000-8000-000000000003',
+          'GS-2026-9002', current_date, 500, 'engineer_reimbursement')
+$$, 'P0001', '"Petrol/Fuel Bill" bills must be linked to a site.', 'Site requirement is enforced');
+
+select throws_ok($$
+  insert into public.bills (bill_type_id, applicable_to, site_id, driver_id, grow_smart_no, bill_date, amount, settlement_mode)
+  values ('22222222-0000-4000-8000-000000000006', 'site', '44444444-0000-4000-8000-000000000001',
+          '66666666-0000-4000-8000-000000000001', 'GS-2026-9003', current_date, 500, 'engineer_reimbursement')
+$$, 'P0001', 'Select the engineer / staff member who submitted this bill.', 'Party must match the bill type');
+
+select throws_ok($$
+  insert into public.bills (bill_type_id, applicable_to, party_name, bill_date, amount, settlement_mode)
+  values ('22222222-0000-4000-8000-000000000005', 'office', 'Courier Co', current_date + 2, 100, 'office_cash_upi')
+$$, 'P0001', 'Bill date cannot be after the inward date.', 'Future bill dates are rejected');
+
+select throws_ok($$
+  update public.bills set status = 'matched_grow_smart' where id = '88888888-0000-4000-8000-000000000009'
+$$, 'P0001', 'Enter the Grow Smart Unique Number before marking the bill as matched.',
+   'Cannot mark a bill without a Grow Smart number as matched');
+
+select lives_ok($$
+  update public.bills set status = 'matched_grow_smart' where id = '99999999-0000-4000-8000-000000000001'
+$$, 'Clerk can mark a bill as Matched in Grow Smart');
+
+select throws_ok($$
+  update public.bills set status = 'approved_for_payment' where id = '99999999-0000-4000-8000-000000000001'
+$$, '42501', 'Only an admin can approve or settle bills.', 'Clerk cannot approve');
+
+select throws_ok($$
+  update public.bills set remarks = 'edited' where id = '88888888-0000-4000-8000-000000000003'
+$$, '42501', null, 'Clerk cannot edit an approved bill');
+
+delete from public.bills where id = '88888888-0000-4000-8000-000000000001';
+select ok(
+  exists (select 1 from public.bills where id = '88888888-0000-4000-8000-000000000001'),
+  'Clerk cannot delete a settled bill'
+);
+
+delete from public.bills where id = '88888888-0000-4000-8000-000000000018';
+select ok(
+  not exists (select 1 from public.bills where id = '88888888-0000-4000-8000-000000000018'),
+  'Clerk can delete an inwarded bill'
+);
+
+select throws_ok($$
+  insert into public.staff (employee_id, name, role) values ('SC-EMP-999', 'Not Allowed', 'office_staff')
+$$, '42501', null, 'Clerk cannot add master data');
+
+select lives_ok($$
+  insert into public.bill_types (category_id, name, party_kind) values ('11111111-0000-4000-8000-000000000001', 'Tea & Snacks Bill', 'utility')
+$$, 'Clerk can quick-add an ordinary bill type');
+
+select throws_ok($$
+  insert into public.bill_types (category_id, name, party_kind, is_attendance)
+  values ('11111111-0000-4000-8000-000000000004', 'Second Attendance Type', 'staff', true)
+$$, '42501', null, 'Clerk cannot add an attendance bill type');
+
+select throws_ok($$
+  select public.settle_bills(array['88888888-0000-4000-8000-000000000006'::uuid], current_date, 'UTR-X')
+$$, '42501', 'Only an admin can settle bills.', 'Clerk cannot settle bills');
+
+select throws_ok($$ select * from public.inward_counters $$, '42501', null, 'Counters are not readable by users');
+
+select is(
+  (select count(*) from public.profiles),
+  1::bigint,
+  'Clerk sees only their own profile'
+);
+
+-- ===========================================================================
+-- As the ADMIN
+-- ===========================================================================
+set local request.jwt.claims = '{"sub":"aaaaaaaa-0000-4000-8000-000000000001","role":"authenticated"}';
+
+select lives_ok($$
+  select public.settle_bills(array['88888888-0000-4000-8000-000000000006'::uuid], current_date, 'NEFT-UTR-TEST-1', 'test')
+$$, 'Admin can settle a contractor bill');
+
+select is(
+  (select outstanding from public.v_party_ledger where party_id = '55555555-0000-4000-8000-000000000002'),
+  0::numeric,
+  'Ledger outstanding drops to zero after settlement'
+);
+
+select throws_ok($$
+  select public.settle_bills(array['88888888-0000-4000-8000-000000000010'::uuid, '88888888-0000-4000-8000-000000000011'::uuid], current_date, 'UTR-MIX')
+$$, 'P0001', 'All selected bills must belong to one contractor or one driver.', 'Cannot settle bills of different parties together');
+
+select throws_ok($$
+  select public.settle_bills(array['88888888-0000-4000-8000-000000000006'::uuid], current_date, 'UTR-AGAIN')
+$$, 'P0001', 'Some selected bills are already settled.', 'Cannot settle a bill twice');
+
+select throws_ok($$
+  update public.profiles set role = 'clerk' where id = 'aaaaaaaa-0000-4000-8000-000000000001'
+$$, 'P0001', 'At least one active admin is required.', 'The last admin cannot be demoted');
+
+-- ===========================================================================
+-- Deactivated user and anonymous visitor
+-- ===========================================================================
+set local request.jwt.claims = '{"sub":"aaaaaaaa-0000-4000-8000-000000000003","role":"authenticated"}';
+select is((select count(*) from public.bills), 0::bigint, 'Deactivated user sees no bills');
+
+reset role;
+set local role anon;
+set local request.jwt.claims = '{"role":"anon"}';
+select throws_ok($$ select * from public.bills $$, '42501', null, 'Anonymous visitors have no access');
+
+select * from finish();
+rollback;
