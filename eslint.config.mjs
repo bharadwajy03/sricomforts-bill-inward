@@ -12,6 +12,11 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Third-party files copied from node_modules, test output, generated types:
+    "public/vendor/**",
+    "test-results/**",
+    "playwright-report/**",
+    "lib/database.types.ts",
   ]),
 ]);
 

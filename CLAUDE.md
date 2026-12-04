@@ -6,3 +6,4 @@
 - After every feature, run `npm run build` or `npm run typecheck` to verify there are zero TypeScript/build errors before finishing.
 - Never leave mock/placeholder buttons; every form must read/write to Supabase.
 - File Uploads: Never upload raw image files directly to Supabase Storage. Always route image uploads through `lib/compressFile.ts` (`browser-image-compression`, max 250 KB, max 1600px, JPEG) and display the "Original MB → Compressed KB" badge before upload.
+- Tests: `npm test` (unit), `npm run test:e2e` (Playwright), `npm run test:db` and `npm run db:test` (need local Supabase running). Money/date display must go through `lib/format.ts`.

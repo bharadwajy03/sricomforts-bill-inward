@@ -21,3 +21,8 @@ next-env.d.ts
 # private keys / deploy
 *.pem
 .vercel
+# vendor files copied from node_modules on install
+/public/vendor/
+# Playwright
+/test-results/
+/playwright-report/

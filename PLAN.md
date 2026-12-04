@@ -347,15 +347,23 @@ Each phase ends with `npx tsc --noEmit` and `npm run build` passing with zero er
   - Real storage API check: 200 KB JPEG accepted; 1.5 MB → 413; `text/plain` → 415; non-generated filename → 403; anonymous upload → 403; public URL → 400 (private); signed URL works; the uploader can delete their own unlinked file.
 - ⏳ Hosted Supabase project (Mumbai region): later, with `supabase link` + `supabase db push`.
 
-### Phase 3 — Core library
-- `lib/supabase/client.ts`, `lib/supabase/server.ts`, `proxy.ts` (session refresh + redirect to `/login`; Next 16 name for middleware).
-- `lib/format.ts` — `formatINR()`, `formatDate()` (DD/MM/YYYY), `formatKB()`.
-- `lib/compressFile.ts` — per §1.9.
-- `lib/uploadAttachment.ts` — compress → upload → insert `attachments` row → return id; cleanup helper.
-- `components/attachment-input.tsx` — file picker, compression badge, thumbnail, zoom dialog, PDF warning. Used by both upload screens.
-- **Done when:** a test page compresses a 4 MB phone photo to ≤ 250 KB with a legible preview.
+### Phase 3 — Core library ✅ (done 05/12/2026)
+- `lib/supabase/client.ts` (browser, one shared instance), `lib/supabase/server.ts` (per request, `server-only`), `lib/supabase/env.ts`.
+- `lib/format.ts`: `formatINR` (₹1,25,400.00), `formatINRWhole`, `formatNumber`, `formatDate` (DD/MM/YYYY; `date` values never shifted, timestamps shown in India time), `formatDateTime` (05/12/2026, 02:15 pm), `todayISO`, `monthStartISO`, `formatMonth`, `parseDDMMYYYY`, `formatFileSize`, `formatKB`.
+- `lib/compressFile.ts`: PRD §3.G settings in one place. Images → JPEG ≤ ~250 KB, ≤ 1600 px, compressed in a Web Worker. PDFs passed through and limited to 1 MB. HEIC, other types and inputs over 30 MB are refused with plain-English messages. A JPEG that is already small is kept as is.
+- **Self-hosted worker:** browser-image-compression loads its worker from `cdn.jsdelivr.net` by default. `scripts/copy-vendor.mjs` (run by `postinstall`) copies it to `public/vendor/`, so the app makes no third-party requests.
+- `lib/uploadAttachment.ts`: upload to `{yyyy}/{mm}/{uuid}.jpg|pdf` → `attachments` row with KB sizes → returns id. Removes the uploaded file if saving the row fails. Also `discardAttachment()` (cleanup after a failed bill save) and `getAttachmentUrl()` (1-hour signed link).
+- `components/attachment-input.tsx`: Choose file / Take photo (rear camera on phones) / drag-and-drop; progress with Cancel; badge `Compressed: 6.2 MB → 234 KB (96% saved)`; thumbnail → "Check the bill is readable" zoom dialog (fit / actual size); inline errors; `onBusyChange` so forms can disable Save while compressing.
+- Tests:
+  - `npm test`: 13 unit tests for formatting.
+  - `npm run test:e2e`: 4 Playwright tests in real Chromium. A 6.2 MB photo becomes 234 KB at 1520×1140 with no external requests; a 1.6 MB PDF is refused; a small PDF is kept; txt/HEIC are refused.
+  - `npm run test:db`: 2 integration tests against local Supabase. Upload, size metadata, signed URL and cleanup work; a file over 1 MB is rejected with nothing left behind.
+  - Test page `/dev/attachment` exists in development only (404 in production builds).
+- A screenshot check confirmed the compressed 233 KB image keeps the invoice number, date, line amounts, GSTIN and total readable.
+- Moved to Phase 4: `proxy.ts` (session refresh + redirect to `/login`). It needs the login page to exist.
 
 ### Phase 4 — Auth & app shell
+- `proxy.ts` (Next 16 name for middleware): refresh the Supabase session on each request; redirect signed-out users to `/login`.
 - `/login` (email + password via Supabase Auth); sign-out.
 - Layout: branded header "Sri Comforts Air Products & Services — Bill Inward Portal", sidebar (Dashboard, Inward Register, + New Bill Inward, Site Tracker, Labor Attendance, Credit Ledger, Master Data), user name + role badge.
 - Role context from `profiles`; Master Data hidden for clerks; collapsible sidebar on mobile.
