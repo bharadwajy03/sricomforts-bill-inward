@@ -49,8 +49,8 @@ type Props = {
   schema: z.ZodType<unknown, FormValues>;
   submitLabel: string;
   onSubmit: (values: FormValues) => Promise<ActionResult>;
-  /** Called after a successful save with the values that were sent. */
-  onSaved?: (values: FormValues) => void;
+  /** Called after a successful save with the values that were sent (and the new id, when created). */
+  onSaved?: (values: FormValues, id?: string) => void;
 };
 
 /**
@@ -90,7 +90,7 @@ function EntityForm({ onOpenChange, title, description, fields, defaultValues, s
     if (result.ok) {
       toast.success(result.message);
       onOpenChange(false);
-      onSaved?.(values);
+      onSaved?.(values, result.id);
       return;
     }
     setFormError(result.error);

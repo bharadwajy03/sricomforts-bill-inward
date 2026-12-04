@@ -15,7 +15,7 @@ export type NavItem = {
 export const NAV_ITEMS: NavItem[] = [
   { key: "dashboard", label: "Dashboard", href: "/", ready: true },
   { key: "register", label: "Inward Register", href: "/inward", ready: false },
-  { key: "new", label: "+ New Bill Inward", href: "/inward/new", ready: false },
+  { key: "new", label: "+ New Bill Inward", href: "/inward/new", ready: true },
   { key: "sites", label: "Site Tracker", href: "/sites", ready: false },
   { key: "attendance", label: "Labor Attendance", href: "/attendance", ready: false },
   { key: "ledger", label: "Credit Ledger", href: "/ledger", ready: false },

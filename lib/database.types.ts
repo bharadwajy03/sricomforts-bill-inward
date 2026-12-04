@@ -468,6 +468,11 @@ isOneToOne: false
                            },
 "settle_bills":
 { Args: { "p_bill_ids": (string)[],"p_notes"?: string,"p_paid_on": string,"p_reference": string }; Returns: string
+                           },
+"user_display_names":
+{ Args: { "p_ids": (string)[] }; Returns: {
+              "full_name": string,"id": string
+            }[]
                            }
           }
           Enums: {

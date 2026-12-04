@@ -24,7 +24,7 @@ import { createClient } from "@/lib/supabase/server";
  */
 
 export type ActionResult =
-  | { ok: true; message: string }
+  | { ok: true; message: string; id?: string }
   | { ok: false; error: string; fieldErrors?: Record<string, string> };
 
 const MASTERS = {
@@ -118,7 +118,7 @@ export async function saveMaster(entity: MasterEntity, id: string | null, values
   if (!data?.length) return { ok: false, error: "You don't have permission to do this, or the record no longer exists." };
 
   refresh();
-  return { ok: true, message: id ? `${noun} updated.` : `${noun} added.` };
+  return { ok: true, message: id ? `${noun} updated.` : `${noun} added.`, id: data[0].id };
 }
 
 export async function setMasterActive(entity: MasterEntity, id: string, active: boolean): Promise<ActionResult> {

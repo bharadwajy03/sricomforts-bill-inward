@@ -6,6 +6,9 @@ const PORT = Number(process.env.E2E_PORT ?? 3000);
 export default defineConfig({
   testDir: "tests/e2e",
   timeout: 60_000,
+  // The dev server compiles pages on demand; give it room when tests run in parallel.
+  expect: { timeout: 10_000 },
+  workers: 2,
   fullyParallel: false,
   reporter: [["list"]],
   use: {

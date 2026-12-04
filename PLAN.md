@@ -384,13 +384,41 @@ Each phase ends with `npx tsc --noEmit` and `npm run build` passing with zero er
 - Shared: `app/(portal)/error.tsx` (friendly "could not be loaded" with Try again). Playwright now reuses the running `npm run dev` on port 3000, because Next 16 allows one dev server per folder.
 - Tests: pgTAP 37, browser 16 (5 new for Master Data plus a two-PC sign-out test). Test records are prefixed "E2E" and removed after the run.
 
-### Phase 6 — New Bill Inward (`/inward/new`) and Edit (`/inward/[id]`)
-- Single-screen, keyboard-friendly form (logical tab order, Enter-to-advance in comboboxes, `Ctrl+S` to save).
-- Bill type → controls site requirement, GS requirement, party dropdown, default settlement mode.
-- Debounced GS duplicate check showing the existing inward no. + "Mark as multi-bill split".
-- Attachment via `attachment-input`; remarks; status control limited by role.
-- On save: toast showing the new `SC-INW-…` number; "Save & New" keeps the date/site for the next entry.
-- **Done when:** all bill-type rules validate both client-side and in the DB; edit respects status locks.
+### Phase 6 — New Bill Inward (`/inward/new`) and Edit (`/inward/[id]`) ✅ (done 05/12/2026)
+- **One keyboard-first screen.**
+  - Tab goes through the fields in order.
+  - Searchable dropdowns: type to filter, Enter picks and jumps to the next field. Letters typed before the list opens are kept.
+  - `Ctrl+S` saves. Dates accept `t` (today), `5/12`, `05122026` and `5-12-26`.
+  - No error messages appear until the first save attempt. After that they update live.
+- **The bill type drives the form.**
+  - Office/Site: Main Office is disabled when the type needs a site.
+  - Grow Smart number: marked mandatory or optional.
+  - The party field switches between the engineer, contractor and driver lists and a utility name box (with suggestions from earlier names).
+  - The default settlement mode is filled in.
+  - "+ Add new bill type" adds a type from inside the dropdown and selects it.
+- **Grow Smart duplicate check.**
+  - A short pause after typing, the form lists the existing inward numbers (with links), dates, amounts and statuses.
+  - Saving is blocked until "Multi-bill split" is ticked.
+  - The database's unique index remains the final check.
+- **Inward date & time.** Defaults to "Now (when saved)". "Received earlier?" lets the clerk backdate up to 31 days (admins: any past date). It is fixed after saving (migration `0010`).
+- **Amount and attachment.**
+  - The amount is shown back as ₹ en-IN (`₹2,500.50`).
+  - The attachment goes through `compressFile` with the size badge.
+  - The upload happens before the save. If the save fails, the file is removed again.
+  - On edit the attachment can be viewed (signed link), replaced or removed; the replaced file is cleaned up.
+- **Status.** Clerks choose Inwarded or Matched. Admins can choose all four; Settled asks for a settlement date and payment reference.
+  - Approved/settled bills are read-only for clerks.
+  - Delete (with confirmation) is allowed for unsettled bills, following RLS.
+- **Saving.**
+  - "Save & New" (Ctrl+S) shows the new `SC-INW-…` number in a toast and a banner, keeps the type, site, party, dates and mode, and puts the cursor in the Grow Smart field.
+  - "Save & open bill" goes to the bill page.
+- **Pages.**
+  - The new-bill page lists "Your recent entries".
+  - The bill page shows who entered and last changed it, plus the status history. Names come from `user_display_names()`, which returns only names to active users.
+- **Tests.**
+  - Unit: 19 (bill rules and date shortcuts).
+  - pgTAP: 41. Inward time rules and display names were added, and the inward-number test no longer assumes a fresh counter.
+  - Browser: 21 (5 new for inward). Playwright now runs 2 workers with 10-second checks against the dev server.
 
 ### Phase 7 — Inward Register (`/inward`)
 - Server-paginated table over `v_bill_register`; filters: date range, site, bill type, party, status, GS number; filters kept in the URL.

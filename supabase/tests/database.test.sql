@@ -7,7 +7,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(37);
+select plan(41);
 
 -- ---------------------------------------------------------------------------
 -- Test users (profile rows are created by the on_auth_user_created trigger)
@@ -25,6 +25,12 @@ update public.profiles set is_active = false where id = 'aaaaaaaa-0000-4000-8000
 -- Make the test admin the only active admin (other local logins may exist; rolled back at the end).
 update public.profiles set is_active = false
  where role = 'admin' and id <> 'aaaaaaaa-0000-4000-8000-000000000001';
+
+-- Current inward counter (other local runs may have used numbers already).
+create temp table _counter as
+  select coalesce(max(last_no), 0) as last_no from public.inward_counters
+   where year = extract(year from now() at time zone 'Asia/Kolkata');
+grant select on _counter to authenticated;
 
 select is(
   (select string_agg(role::text, ',' order by email) from public.profiles where email like '%.test@example.test'),
@@ -45,9 +51,10 @@ select lives_ok($$
           '  gs-2026-9001 ', current_date, 2500, 'engineer_reimbursement')
 $$, 'Clerk can inward a petrol bill');
 
-select matches(
+select is(
   (select inward_no from public.bills where id = '99999999-0000-4000-8000-000000000001'),
-  '^SC-INW-[0-9]{4}-0020$',
+  format('SC-INW-%s-%s', extract(year from now() at time zone 'Asia/Kolkata'),
+         lpad(((select last_no from _counter) + 1)::text, 4, '0')),
   'Inward number is assigned automatically and continues the sequence'
 );
 
@@ -159,6 +166,28 @@ $$, '42501', 'Only an admin can add users.', 'Clerk cannot create logins');
 select throws_ok($$
   select public.admin_set_password('aaaaaaaa-0000-4000-8000-000000000001', 'Password2026x')
 $$, '42501', 'Only an admin can reset passwords.', 'Clerk cannot reset passwords');
+
+select throws_ok($$
+  insert into public.bills (bill_type_id, applicable_to, party_name, bill_date, amount, settlement_mode, inward_at)
+  values ('22222222-0000-4000-8000-000000000005', 'office', 'Courier Co', current_date, 100, 'office_cash_upi', now() + interval '1 day')
+$$, 'P0001', 'Inward date and time cannot be in the future.', 'Inward time cannot be in the future');
+
+select throws_ok($$
+  insert into public.bills (bill_type_id, applicable_to, party_name, bill_date, amount, settlement_mode, inward_at)
+  values ('22222222-0000-4000-8000-000000000005', 'office', 'Courier Co', current_date - 60, 100, 'office_cash_upi', now() - interval '40 days')
+$$, 'P0001', 'Inward date can be at most 31 days back. Ask an admin to enter older bills.', 'Clerks can backdate at most 31 days');
+
+update public.bills set inward_at = now() - interval '3 days' where id = '99999999-0000-4000-8000-000000000001';
+select ok(
+  (select inward_at > now() - interval '1 hour' from public.bills where id = '99999999-0000-4000-8000-000000000001'),
+  'Inward time is fixed once saved'
+);
+
+select is(
+  (select full_name from public.user_display_names(array['aaaaaaaa-0000-4000-8000-000000000001'::uuid])),
+  'Test Admin',
+  'Clerks can see other users'' display names (only)'
+);
 
 select throws_ok($$ select * from public.inward_counters $$, '42501', null, 'Counters are not readable by users');
 

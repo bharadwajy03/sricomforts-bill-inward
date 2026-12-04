@@ -106,7 +106,47 @@ export function BillTypesTab({ billTypes, categories }: { billTypes: BillTypeRow
 
   const row = ed.row;
   const locked = row?.is_attendance ?? false;
-  const fields: FieldDef[] = [
+  const fields = billTypeFormFields(categories, row);
+  const defaults = billTypeFormDefaults(row);
+
+  return (
+    <>
+      <MasterTable
+        noun="bill type"
+        nounPlural="bill types"
+        addLabel="Add New Bill Type"
+        rows={rows}
+        columns={columns}
+        groupBy={(r) => categoryName(r.category_id)}
+        searchText={(r) => lower(r.name, categoryName(r.category_id), PARTY_KIND_LABELS[r.party_kind])}
+        rowLabel={(r) => r.name}
+        onAdd={ed.openNew}
+        onEdit={ed.openEdit}
+        onToggleActive={toggle("bill_types")}
+        lockedReason={(r) => (r.is_attendance && r.is_active ? "Used by the Labor Attendance tracker — cannot be deactivated." : null)}
+      />
+      <EntityFormDialog
+        {...ed.dialog}
+        title={ed.isNew ? "Add New Bill Type" : `Edit bill type`}
+        description={
+          locked
+            ? "This is the Labor Attendance bill type. Its category, site and party settings are fixed because the attendance tracker depends on them."
+            : "Bill types appear in the New Bill Inward form."
+        }
+        fields={fields}
+        defaultValues={defaults}
+        schema={billTypeSchema}
+        submitLabel={ed.isNew ? "Add bill type" : "Save changes"}
+        onSubmit={(values) => saveMaster("bill_types", row?.id ?? null, values)}
+      />
+    </>
+  );
+}
+
+/** Add/Edit fields for a bill type (also used by quick-add on the inward form). */
+export function billTypeFormFields(categories: CategoryRow[], row: BillTypeRow | null): FieldDef[] {
+  const locked = row?.is_attendance ?? false;
+  return [
     {
       name: "category_id",
       label: "Category",
@@ -146,8 +186,10 @@ export function BillTypesTab({ billTypes, categories }: { billTypes: BillTypeRow
       options: [{ value: NONE, label: "No default" }, ...optionsFrom(SETTLEMENT_MODE_LABELS)],
     },
   ];
+}
 
-  const defaults: FormValues = row
+export function billTypeFormDefaults(row: BillTypeRow | null, categoryId = ""): FormValues {
+  return row
     ? {
         category_id: row.category_id,
         name: row.name,
@@ -156,40 +198,7 @@ export function BillTypesTab({ billTypes, categories }: { billTypes: BillTypeRow
         party_kind: row.party_kind,
         default_settlement_mode: row.default_settlement_mode ?? NONE,
       }
-    : { category_id: "", name: "", requires_site: false, gs_mandatory: false, party_kind: "utility", default_settlement_mode: NONE };
-
-  return (
-    <>
-      <MasterTable
-        noun="bill type"
-        nounPlural="bill types"
-        addLabel="Add New Bill Type"
-        rows={rows}
-        columns={columns}
-        groupBy={(r) => categoryName(r.category_id)}
-        searchText={(r) => lower(r.name, categoryName(r.category_id), PARTY_KIND_LABELS[r.party_kind])}
-        rowLabel={(r) => r.name}
-        onAdd={ed.openNew}
-        onEdit={ed.openEdit}
-        onToggleActive={toggle("bill_types")}
-        lockedReason={(r) => (r.is_attendance && r.is_active ? "Used by the Labor Attendance tracker — cannot be deactivated." : null)}
-      />
-      <EntityFormDialog
-        {...ed.dialog}
-        title={ed.isNew ? "Add New Bill Type" : `Edit bill type`}
-        description={
-          locked
-            ? "This is the Labor Attendance bill type. Its category, site and party settings are fixed because the attendance tracker depends on them."
-            : "Bill types appear in the New Bill Inward form."
-        }
-        fields={fields}
-        defaultValues={defaults}
-        schema={billTypeSchema}
-        submitLabel={ed.isNew ? "Add bill type" : "Save changes"}
-        onSubmit={(values) => saveMaster("bill_types", row?.id ?? null, values)}
-      />
-    </>
-  );
+    : { category_id: categoryId, name: "", requires_site: false, gs_mandatory: false, party_kind: "utility", default_settlement_mode: NONE };
 }
 
 // ===========================================================================
