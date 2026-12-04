@@ -444,10 +444,8 @@ Each phase ends with `npx tsc --noEmit` and `npm run build` passing with zero er
   - pgTAP: search equals the view, filters combine, typed wildcards are ignored, totals are correct, deactivated and anonymous users get nothing.
   - Playwright (`register.spec.ts`): filters combine and survive a reload, the export equals the on-screen rows, clerk and admin row actions.
 
-### Phase 8 — Site Tracker (`/sites`)
-- Site picker → total bills, total ₹, breakdown by bill type, recent bills list.
-- Grow Smart lookup bar (query on `v_bill_register`): "Arrived ✓ on DD/MM/YYYY, ₹ amount, status" or "Not inwarded yet".
-- **Done when:** lookup handles found / not found / split (multiple results).
+### Phase 8 — Site Tracker — ❌ dropped (owner decision 05/12/2026, decision 10)
+- Not built. The Inward Register already does the job: filter by site to see a site's bills and total ₹, and use the Grow Smart No. filter to check whether a bill has arrived.
 
 ### Phase 9 — Labor Attendance (`/attendance`)
 - Month picker (default current month) → grid from `attendance_tracker`: site, project engineer, Pending/Received badge, helpers, man-days, ₹, settlement status.
@@ -481,7 +479,7 @@ app/
   (portal)/layout.tsx          sidebar + header
   (portal)/page.tsx            dashboard
   (portal)/inward/             register, new, [id]
-  (portal)/sites/  attendance/  ledger/  masters/
+  (portal)/attendance/  ledger/  masters/
 components/
   ui/                          shadcn
   attachment-input.tsx  data-table.tsx  kpi-card.tsx  ...
@@ -505,6 +503,7 @@ proxy.ts
 7. **Login with a username and password, no email** (05/12/2026). Admins create the accounts and reset passwords.
 8. **Clerks maintain master data** (05/12/2026): the clerk adds all bills and the bill types, categories, sites, staff, contractors and drivers, and can edit or deactivate them (migration `0008_clerk_master_data`). Still admin-only: user logins, approving and settling bills.
 9. **User management stays inside the database** (05/12/2026): admins add users and reset passwords in Master Data → Users through admin-checked database functions. The Supabase secret key is never given to the web app; `scripts/create-users.mjs` remains for creating the very first admin.
+10. **No Site Tracker page** (05/12/2026): the owner does not need it. Per-site totals and the Grow Smart lookup come from the Inward Register filters (and the dashboard site table in Phase 11).
 
 ## Branding
 
