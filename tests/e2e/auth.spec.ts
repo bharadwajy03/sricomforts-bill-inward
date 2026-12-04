@@ -48,7 +48,8 @@ test("clerk signs in, sees the shell with a clerk badge, and signs out", async (
 
   const nav = page.getByRole("navigation", { name: "Main" });
   await expect(nav.getByRole("link", { name: "Dashboard" })).toHaveAttribute("aria-current", "page");
-  await expect(nav.getByRole("link", { name: "Master Data" })).toHaveCount(0);
+  // Clerks maintain master data too (decision 8).
+  await expect(nav.getByRole("link", { name: "Master Data" })).toBeVisible();
 
   // Signed-in users visiting /login go back to the dashboard.
   await page.goto("/login");
@@ -77,4 +78,23 @@ test("on a phone the menu opens as a slide-out panel", async ({ page }) => {
   await page.getByRole("button", { name: "Open menu" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("link", { name: "Dashboard" })).toBeVisible();
+});
+
+test("signing out on one PC does not sign the same login out on another", async ({ browser }) => {
+  const pcA = await browser.newContext();
+  const pcB = await browser.newContext();
+  const a = await pcA.newPage();
+  const b = await pcB.newPage();
+  await signIn(a, "clerk");
+  await signIn(b, "clerk");
+  await expect(a.getByRole("heading", { name: "Welcome, Local Clerk" })).toBeVisible();
+  await expect(b.getByRole("heading", { name: "Welcome, Local Clerk" })).toBeVisible();
+
+  await a.getByRole("button", { name: "Sign out" }).click();
+  await expect(a).toHaveURL(/\/login\?reason=signedout$/);
+
+  await b.reload();
+  await expect(b.getByRole("heading", { name: "Welcome, Local Clerk" })).toBeVisible();
+  await pcA.close();
+  await pcB.close();
 });

@@ -372,10 +372,17 @@ Each phase ends with `npx tsc --noEmit` and `npm run build` passing with zero er
 - `lib/nav.ts`: a section appears in the menu only when its page is built (`ready: true`), so there are no dead links. Master Data is admin-only.
 - Tests: 6 new Playwright tests: redirect when signed out, no email field, wrong password, case-insensitive username, clerk/admin badges, sign-out, phone menu. A one-off check confirmed deactivated users are refused and signed out mid-session. All suites pass: unit 13, browser 10, integration 2, pgTAP 30.
 
-### Phase 5 — Master Data (`/masters`)
-- Tabs: Bill Types (grouped by category, with the three toggles + "+ Add New Bill Type"), Sites, Staff, Contractors, Drivers — open to **clerks and admins** (decision 8). Users tab (create logins, reset passwords, roles) stays admin-only.
-- Each tab: searchable table, Add/Edit dialog (zod validation), Activate/Deactivate toggle, toast on save.
-- **Done when:** every master can be added, edited, searched, deactivated; deactivated items disappear from form dropdowns but still show on old bills.
+### Phase 5 — Master Data (`/masters`) ✅ (done 05/12/2026)
+- Tabs (open to **clerks and admins**, decision 8): Bill Types (grouped by category, "Add New Bill Type", toggles *Requires Site Selection?* and *Grow Smart No. mandatory?*, submitted-by party, default settlement mode), Categories, Sites / Projects, Engineers & Staff, Contractors, Drivers. **Users** tab is admin-only. The tab is kept in the URL (`?tab=sites`).
+- Each tab: search, Active/Inactive filter, Add/Edit dialog validated with the same zod schema in the browser and in the server action (`lib/masters/schemas.ts`), Active switch, toast on save. Nothing is deleted. Input is cleaned before saving: Indian mobile numbers (`+91 98480-12345` → `9848012345`), upper-case GSTIN, employee ID and vehicle numbers, and ₹ rates.
+- The Labor Attendance bill type cannot be deactivated, and its category, site and party settings are locked (in the UI and in the server action).
+- **Users without the secret key** (migration `0009_admin_user_functions`): `admin_create_user()` and `admin_set_password()` are security-definer database functions that check `is_admin()` first, so the web app never holds the Supabase secret key. Admins create a login with a generated password, which is shown once with a Copy button. Admins can reset passwords (this signs the user out everywhere), change the name or role, and deactivate a user (the trigger ends their sessions at once). An admin cannot deactivate their own login, and the last admin is protected.
+- Fixes found while testing:
+  - **Sign out now ends only the current browser's session.** Supabase's default signed the same login out on every PC.
+  - **A save after the session has expired now goes to the login page** instead of a "could not reach the server" error (the proxy lets Server Action posts through to the action's own auth check).
+  - **Server Action arguments are no longer printed in the dev log**, so typed passwords never appear there.
+- Shared: `app/(portal)/error.tsx` (friendly "could not be loaded" with Try again). Playwright now reuses the running `npm run dev` on port 3000, because Next 16 allows one dev server per folder.
+- Tests: pgTAP 37, browser 16 (5 new for Master Data plus a two-PC sign-out test). Test records are prefixed "E2E" and removed after the run.
 
 ### Phase 6 — New Bill Inward (`/inward/new`) and Edit (`/inward/[id]`)
 - Single-screen, keyboard-friendly form (logical tab order, Enter-to-advance in comboboxes, `Ctrl+S` to save).
@@ -451,6 +458,7 @@ proxy.ts
 6. **One attachment per bill**, as the PRD describes. A multi-page bill is uploaded as one photo or one PDF.
 7. **Login with a username and password, no email** (05/12/2026). Admins create the accounts and reset passwords.
 8. **Clerks maintain master data** (05/12/2026): the clerk adds all bills and the bill types, categories, sites, staff, contractors and drivers, and can edit or deactivate them (migration `0008_clerk_master_data`). Still admin-only: user logins, approving and settling bills.
+9. **User management stays inside the database** (05/12/2026): admins add users and reset passwords in Master Data → Users through admin-checked database functions. The Supabase secret key is never given to the web app; `scripts/create-users.mjs` remains for creating the very first admin.
 
 ## Branding
 

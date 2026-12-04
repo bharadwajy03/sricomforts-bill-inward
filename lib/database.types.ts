@@ -443,10 +443,19 @@ isOneToOne: false
                 }
           }
           Functions: {
-            "attendance_tracker":
+            "admin_create_user":
+{ Args: { "p_full_name": string,"p_password": string,"p_role": Database["public"]['Enums']["app_role"],"p_username": string }; Returns: string
+                           },
+"admin_set_password":
+{ Args: { "p_password": string,"p_user_id": string }; Returns: undefined
+                           },
+"attendance_tracker":
 { Args: { "p_month": string }; Returns: {
               "amount": number,"attachment_path": string,"attendance_id": string,"bill_id": string,"bill_status": Database["public"]['Enums']["bill_status"],"client_name": string,"helpers_count": number,"inward_at": string,"inward_no": string,"man_days": number,"project_engineer_id": string,"project_engineer_name": string,"received": boolean,"site_id": string,"site_name": string
             }[]
+                           },
+"check_portal_password":
+{ Args: { "p_password": string }; Returns: undefined
                            },
 "is_active_user":
 { Args: Record<PropertyKey, never>; Returns: boolean

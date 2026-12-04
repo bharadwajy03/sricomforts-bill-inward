@@ -7,7 +7,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(32);
+select plan(37);
 
 -- ---------------------------------------------------------------------------
 -- Test users (profile rows are created by the on_auth_user_created trigger)
@@ -152,6 +152,14 @@ select throws_ok($$
   select public.settle_bills(array['88888888-0000-4000-8000-000000000006'::uuid], current_date, 'UTR-X')
 $$, '42501', 'Only an admin can settle bills.', 'Clerk cannot settle bills');
 
+select throws_ok($$
+  select public.admin_create_user('sneaky', 'Sneaky Admin', 'admin', 'Password2026x')
+$$, '42501', 'Only an admin can add users.', 'Clerk cannot create logins');
+
+select throws_ok($$
+  select public.admin_set_password('aaaaaaaa-0000-4000-8000-000000000001', 'Password2026x')
+$$, '42501', 'Only an admin can reset passwords.', 'Clerk cannot reset passwords');
+
 select throws_ok($$ select * from public.inward_counters $$, '42501', null, 'Counters are not readable by users');
 
 select is(
@@ -188,6 +196,20 @@ $$, 'P0001', 'All selected bills must belong to one contractor or one driver.', 
 select throws_ok($$
   select public.settle_bills(array['88888888-0000-4000-8000-000000000006'::uuid], current_date, 'UTR-AGAIN')
 $$, 'P0001', 'Some selected bills are already settled.', 'Cannot settle a bill twice');
+
+select lives_ok($$
+  select public.admin_create_user('  Pgtap.User ', 'PgTAP User', 'clerk', 'Password2026x')
+$$, 'Admin can create a login');
+
+select is(
+  (select role::text || ':' || full_name from public.profiles where username = 'pgtap.user'),
+  'clerk:PgTAP User',
+  'Admin creates a login (username normalised, profile filled)'
+);
+
+select throws_ok($$
+  select public.admin_create_user('pgtap.user', 'Again', 'clerk', 'Password2026x')
+$$, '23505', null, 'Duplicate usernames are refused');
 
 select throws_ok($$
   update public.profiles set role = 'clerk' where id = 'aaaaaaaa-0000-4000-8000-000000000001'

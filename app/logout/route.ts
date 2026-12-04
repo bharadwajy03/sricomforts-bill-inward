@@ -8,7 +8,9 @@ import { createClient } from "@/lib/supabase/server";
  */
 async function signOut(request: NextRequest) {
   const supabase = await createClient();
-  await supabase.auth.signOut();
+  // "local": end only this browser's session. The default ("global") would
+  // also sign the same login out on every other PC.
+  await supabase.auth.signOut({ scope: "local" });
 
   const reason = request.nextUrl.searchParams.get("reason");
   const url = new URL("/login", request.url);

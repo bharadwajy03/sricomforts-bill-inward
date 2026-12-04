@@ -40,7 +40,13 @@ export async function proxy(request: NextRequest) {
   const isLogin = pathname === "/login";
   const isLogout = pathname === "/logout";
 
-  if (!user && !isLogin && !isLogout) {
+  // Server Action calls (forms that save) are let through: each action checks
+  // the user itself and, when the session has expired, redirects to /login in
+  // a way the browser follows. Redirecting the POST here would surface as a
+  // network error instead. RLS still guards every query.
+  const isServerAction = request.method === "POST" && request.headers.has("next-action");
+
+  if (!user && !isLogin && !isLogout && !isServerAction) {
     return redirectKeepingCookies(request, response, "/login", pathname !== "/" ? pathname + search : null);
   }
   if (user && isLogin) {
