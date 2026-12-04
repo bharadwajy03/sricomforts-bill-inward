@@ -174,3 +174,32 @@ export async function deleteBill(id: string): Promise<BillActionResult> {
 
   return { ok: true, id, inwardNo: existing.inward_no, message: `${existing.inward_no} deleted.` };
 }
+
+const QUICK_STATUSES = ["inwarded", "matched_grow_smart", "approved_for_payment"] as const;
+
+/**
+ * Register row action: move a bill between Inwarded / Matched / Approved.
+ * Settling needs a date and payment reference, so it is done on the bill
+ * page (or in the Credit Ledger). The database enforces who may do what.
+ */
+export async function setBillStatus(id: string, status: string): Promise<BillActionResult> {
+  const user = await getCurrentUser();
+  if (!idSchema.safeParse(id).success) return { ok: false, error: "Invalid bill." };
+  if (!(QUICK_STATUSES as readonly string[]).includes(status)) return { ok: false, error: "Use the bill page to settle a bill." };
+  if (status === "approved_for_payment" && user.role !== "admin") return { ok: false, error: "Only an admin can approve or settle bills." };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("bills")
+    .update({ status: status as BillStatus })
+    .eq("id", id)
+    .select("id, inward_no");
+  if (error) return dbFailure(error);
+  if (!data?.length) return { ok: false, error: "This bill no longer exists." };
+
+  refresh();
+  const label = { inwarded: "Inwarded", matched_grow_smart: "Matched in Grow Smart", approved_for_payment: "Approved for Payment" }[
+    status as (typeof QUICK_STATUSES)[number]
+  ];
+  return { ok: true, id, inwardNo: data[0].inward_no, message: `${data[0].inward_no} marked as ${label}.` };
+}

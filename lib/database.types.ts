@@ -466,6 +466,58 @@ isOneToOne: false
 "record_attendance_sheet":
 { Args: { "p_amount": number,"p_attachment_id"?: string,"p_bill_date": string,"p_grow_smart_no"?: string,"p_helpers_count": number,"p_man_days": number,"p_period_month": string,"p_remarks"?: string,"p_settlement_mode"?: Database["public"]['Enums']["settlement_mode"],"p_site_id": string,"p_submitted_by"?: string }; Returns: string
                            },
+"search_bills":
+{ Args: { "p_bill_type"?: string,"p_category"?: string,"p_from"?: string,"p_gs"?: string,"p_party_id"?: string,"p_party_kind"?: Database["public"]['Enums']["party_kind"],"p_party_name"?: string,"p_q"?: string,"p_settlement"?: Database["public"]['Enums']["settlement_mode"],"p_site"?: string,"p_status"?: Database["public"]['Enums']["bill_status"],"p_to"?: string }; Returns: {
+              "amount": number,
+"applicable_to": Database["public"]['Enums']["applicable_to"],
+"approved_at": string | null,
+"attachment_id": string | null,
+"attachment_mime_type": string | null,
+"attachment_path": string | null,
+"attachment_size_kb": number | null,
+"bill_date": string,
+"bill_no": string | null,
+"bill_type_id": string,
+"bill_type_name": string,
+"category_id": string,
+"category_name": string,
+"contractor_id": string | null,
+"created_at": string,
+"created_by": string | null,
+"driver_id": string | null,
+"grow_smart_no": string | null,
+"id": string,
+"inward_at": string,
+"inward_date": string | null,
+"inward_no": string,
+"is_attendance": boolean,
+"is_split": boolean,
+"matched_at": string | null,
+"party_id": string | null,
+"party_kind": Database["public"]['Enums']["party_kind"] | null,
+"party_name": string | null,
+"payment_reference": string | null,
+"remarks": string | null,
+"settled_on": string | null,
+"settlement_id": string | null,
+"settlement_mode": Database["public"]['Enums']["settlement_mode"],
+"site_id": string | null,
+"site_name": string | null,
+"staff_id": string | null,
+"status": Database["public"]['Enums']["bill_status"],
+"updated_at": string
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "v_bill_register"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
+"search_bills_totals":
+{ Args: { "p_bill_type"?: string,"p_category"?: string,"p_from"?: string,"p_gs"?: string,"p_party_id"?: string,"p_party_kind"?: Database["public"]['Enums']["party_kind"],"p_party_name"?: string,"p_q"?: string,"p_settlement"?: Database["public"]['Enums']["settlement_mode"],"p_site"?: string,"p_status"?: Database["public"]['Enums']["bill_status"],"p_to"?: string }; Returns: {
+              "bill_count": number,"total_amount": number,"unsettled_amount": number
+            }[]
+                           },
 "settle_bills":
 { Args: { "p_bill_ids": (string)[],"p_notes"?: string,"p_paid_on": string,"p_reference": string }; Returns: string
                            },

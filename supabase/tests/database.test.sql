@@ -7,7 +7,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(41);
+select plan(47);
 
 -- ---------------------------------------------------------------------------
 -- Test users (profile rows are created by the on_auth_user_created trigger)
@@ -244,16 +244,32 @@ select throws_ok($$
   update public.profiles set role = 'clerk' where id = 'aaaaaaaa-0000-4000-8000-000000000001'
 $$, 'P0001', 'At least one active admin is required.', 'The last admin cannot be demoted');
 
+-- Inward Register search (security invoker: same rows as the view)
+select is((select count(*) from public.search_bills()), (select count(*) from public.v_bill_register), 'Register search without filters returns every bill');
+select results_eq(
+  $$ select inward_no from public.search_bills(p_gs => '8851', p_site => 'office') order by inward_no $$,
+  $$ select inward_no from public.v_bill_register where grow_smart_no like '%8851%' and applicable_to = 'office' order by inward_no $$,
+  'Register search combines the Grow Smart and office filters'
+);
+select is((select count(*) from public.search_bills(p_q => '%_')), (select count(*) from public.v_bill_register), 'Wildcards typed into the search are ignored');
+select is(
+  (select row(bill_count, total_amount, unsettled_amount)::text from public.search_bills_totals(p_status => 'inwarded')),
+  (select row(count(*), coalesce(sum(amount), 0), coalesce(sum(amount), 0))::text from public.v_bill_register where status = 'inwarded'),
+  'Register totals match the filtered bills'
+);
+
 -- ===========================================================================
 -- Deactivated user and anonymous visitor
 -- ===========================================================================
 set local request.jwt.claims = '{"sub":"aaaaaaaa-0000-4000-8000-000000000003","role":"authenticated"}';
 select is((select count(*) from public.bills), 0::bigint, 'Deactivated user sees no bills');
+select is((select count(*) from public.search_bills()), 0::bigint, 'Deactivated user finds nothing in the register');
 
 reset role;
 set local role anon;
 set local request.jwt.claims = '{"role":"anon"}';
 select throws_ok($$ select * from public.bills $$, '42501', null, 'Anonymous visitors have no access');
+select throws_ok($$ select * from public.search_bills() $$, '42501', null, 'Anonymous visitors cannot search the register');
 
 select * from finish();
 rollback;

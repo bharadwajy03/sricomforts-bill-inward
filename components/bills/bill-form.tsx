@@ -351,7 +351,7 @@ export function BillForm({ role, masters, existing }: Props) {
     const result = await deleteBill(existing.id);
     if (result.ok) {
       toast.success(result.message);
-      router.push("/inward/new");
+      router.push("/inward");
     } else {
       toast.error(result.error);
     }

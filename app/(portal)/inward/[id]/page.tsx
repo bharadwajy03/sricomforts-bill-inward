@@ -19,8 +19,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export default function BillPage({ params }: PageProps<"/inward/[id]">) {
   return (
     <div className="space-y-4">
-      <Link href="/inward/new" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-4" /> New Bill Inward
+      <Link href="/inward" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <ArrowLeft className="size-4" /> Inward Register
       </Link>
       <Suspense fallback={<Skeleton className="h-[600px] w-full rounded-xl" />}>
         <Bill params={params} />

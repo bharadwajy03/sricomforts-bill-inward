@@ -420,11 +420,29 @@ Each phase ends with `npx tsc --noEmit` and `npm run build` passing with zero er
   - pgTAP: 41. Inward time rules and display names were added, and the inward-number test no longer assumes a fresh counter.
   - Browser: 21 (5 new for inward). Playwright now runs 2 workers with 10-second checks against the dev server.
 
-### Phase 7 — Inward Register (`/inward`)
-- Server-paginated table over `v_bill_register`; filters: date range, site, bill type, party, status, GS number; filters kept in the URL.
-- Row actions: view/edit, view attachment (signed URL), status change, delete (when allowed).
-- Export filtered rows to `.xlsx` and `.csv` (₹ and DD/MM/YYYY formatting in the file).
-- **Done when:** filters combine correctly; export matches the on-screen rows.
+### Phase 7 — Inward Register (`/inward`) ✅ (done 05/12/2026)
+- **Search in the database.** `search_bills(...)` and `search_bills_totals(...)` (migration `…011`) run as the signed-in user, so they return the same rows the user could read anyway.
+  - 50 bills per page, newest inward first.
+  - Totals for the whole filtered set: number of bills, total ₹ and ₹ not yet settled.
+- **Filters combine, and all of them live in the URL**, so a view can be bookmarked, refreshed or shared.
+  - Text search over inward no., bill no., party, remarks, site and bill type.
+  - Grow Smart no. (part of the number is enough).
+  - Site or Main Office; a category or a single bill type; party (engineer, contractor, driver or utility name); status; settlement mode.
+  - Inward date range (DD/MM/YYYY), plus quick ranges: Today, Yesterday, Last 7 days, This month, Last month, This year.
+  - "Clear filters".
+- **Row actions:**
+  - Open/edit (or View, once the bill is locked).
+  - View attachment (signed link).
+  - Mark as matched (needs a GS no.) and Back to Inwarded.
+  - Approve and Withdraw approval (admin only).
+  - Delete, with a confirmation (not for settled or locked bills).
+- **Export** of exactly the filtered rows, up to 20,000 bills:
+  - `.xlsx`: title, export time and user, the filters used, a frozen header with autofilter, DD/MM/YYYY date cells, Indian ₹ grouping and a SUM total row.
+  - `.csv`: UTF-8 with BOM, DD/MM/YYYY dates, plain amounts, and protection against formulas in cells.
+- **Screen width:** fits a 1366px office screen. Columns that matter less fold away on narrower screens.
+- **Tests:**
+  - pgTAP: search equals the view, filters combine, typed wildcards are ignored, totals are correct, deactivated and anonymous users get nothing.
+  - Playwright (`register.spec.ts`): filters combine and survive a reload, the export equals the on-screen rows, clerk and admin row actions.
 
 ### Phase 8 — Site Tracker (`/sites`)
 - Site picker → total bills, total ₹, breakdown by bill type, recent bills list.

@@ -227,7 +227,7 @@ test("clerks cannot change approved bills or approve; admins can settle and dele
   await admin.getByRole("button", { name: "Delete bill" }).click();
   await admin.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
   await expect(admin.getByText(/SC-INW-\d{4}-\d{4,} deleted\./)).toBeVisible();
-  await expect(admin).toHaveURL(/\/inward\/new$/);
+  await expect(admin).toHaveURL(/\/inward$/); // back to the Inward Register
   await adminCtx.close();
 });
 
