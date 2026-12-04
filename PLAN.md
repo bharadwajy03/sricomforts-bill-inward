@@ -259,8 +259,7 @@ RLS is enabled on **every** table. Helper functions (`security definer`, `stable
 | Table | SELECT | INSERT | UPDATE | DELETE |
 |---|---|---|---|---|
 | profiles | own row; admin all | — (trigger) | admin | — |
-| bill_categories, staff, sites, contractors, drivers | active user | admin | admin | none (deactivate instead) |
-| bill_types | active user | admin; clerk (quick-add, see Open Questions) | admin | none |
+| bill_categories, bill_types, staff, sites, contractors, drivers | active user | active user (admin **and clerk**, decision 8) | active user | none (deactivate instead) |
 | bills | active user | active user | active user (transition trigger limits clerks) | clerk: only `inwarded`/`matched_grow_smart`; admin: any non-settled. Settled bills are never deleted |
 | attachments | active user | active user | none | admin, or the uploader while no bill references it (orphan cleanup) |
 | attendance_sheets | active user | active user | active user while the linked bill is not settled | follows its bill (cascade) |
@@ -374,7 +373,7 @@ Each phase ends with `npx tsc --noEmit` and `npm run build` passing with zero er
 - Tests: 6 new Playwright tests: redirect when signed out, no email field, wrong password, case-insensitive username, clerk/admin badges, sign-out, phone menu. A one-off check confirmed deactivated users are refused and signed out mid-session. All suites pass: unit 13, browser 10, integration 2, pgTAP 30.
 
 ### Phase 5 — Master Data (`/masters`)
-- Tabs: Bill Types (grouped by category, with the three toggles + "+ Add New Bill Type"), Sites, Staff, Contractors, Drivers, Users (admin assigns roles).
+- Tabs: Bill Types (grouped by category, with the three toggles + "+ Add New Bill Type"), Sites, Staff, Contractors, Drivers — open to **clerks and admins** (decision 8). Users tab (create logins, reset passwords, roles) stays admin-only.
 - Each tab: searchable table, Add/Edit dialog (zod validation), Activate/Deactivate toggle, toast on save.
 - **Done when:** every master can be added, edited, searched, deactivated; deactivated items disappear from form dropdowns but still show on old bills.
 
@@ -451,6 +450,7 @@ proxy.ts
 5. ~~Inward number reset~~ — **Decided (05/12/2026):** follows the regular calendar year, January–December. Numbering restarts at 0001 on 1 January (SC-INW-2026-0001, SC-INW-2027-0001). The year comes from `inward_at` in `Asia/Kolkata`.
 6. **One attachment per bill**, as the PRD describes. A multi-page bill is uploaded as one photo or one PDF.
 7. **Login with a username and password, no email** (05/12/2026). Admins create the accounts and reset passwords.
+8. **Clerks maintain master data** (05/12/2026): the clerk adds all bills and the bill types, categories, sites, staff, contractors and drivers, and can edit or deactivate them (migration `0008_clerk_master_data`). Still admin-only: user logins, approving and settling bills.
 
 ## Branding
 

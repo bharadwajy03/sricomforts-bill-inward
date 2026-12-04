@@ -7,7 +7,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(30);
+select plan(32);
 
 -- ---------------------------------------------------------------------------
 -- Test users (profile rows are created by the on_auth_user_created trigger)
@@ -128,18 +128,25 @@ select ok(
   'Clerk can delete an inwarded bill'
 );
 
-select throws_ok($$
-  insert into public.staff (employee_id, name, role) values ('SC-EMP-999', 'Not Allowed', 'office_staff')
-$$, '42501', null, 'Clerk cannot add master data');
+select lives_ok($$
+  insert into public.staff (employee_id, name, role) values ('SC-EMP-999', 'New Engineer', 'site_engineer')
+$$, 'Clerk can add master data (staff)');
 
 select lives_ok($$
   insert into public.bill_types (category_id, name, party_kind) values ('11111111-0000-4000-8000-000000000001', 'Tea & Snacks Bill', 'utility')
-$$, 'Clerk can quick-add an ordinary bill type');
+$$, 'Clerk can add a bill type');
+
+select lives_ok($$
+  update public.sites set is_active = false where id = '44444444-0000-4000-8000-000000000003'
+$$, 'Clerk can edit / deactivate a site');
 
 select throws_ok($$
   insert into public.bill_types (category_id, name, party_kind, is_attendance)
   values ('11111111-0000-4000-8000-000000000004', 'Second Attendance Type', 'staff', true)
-$$, '42501', null, 'Clerk cannot add an attendance bill type');
+$$, '23505', null, 'Only one attendance bill type can exist');
+
+-- Filtered by RLS (0 rows); verified in the admin section below.
+update public.profiles set full_name = 'Hacked' where id = 'aaaaaaaa-0000-4000-8000-000000000001';
 
 select throws_ok($$
   select public.settle_bills(array['88888888-0000-4000-8000-000000000006'::uuid], current_date, 'UTR-X')
@@ -157,6 +164,12 @@ select is(
 -- As the ADMIN
 -- ===========================================================================
 set local request.jwt.claims = '{"sub":"aaaaaaaa-0000-4000-8000-000000000001","role":"authenticated"}';
+
+select is(
+  (select full_name from public.profiles where id = 'aaaaaaaa-0000-4000-8000-000000000001'),
+  'Test Admin',
+  'Clerk cannot manage user logins'
+);
 
 select lives_ok($$
   select public.settle_bills(array['88888888-0000-4000-8000-000000000006'::uuid], current_date, 'NEFT-UTR-TEST-1', 'test')

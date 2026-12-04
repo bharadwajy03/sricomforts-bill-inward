@@ -19,7 +19,7 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "sites", label: "Site Tracker", href: "/sites", ready: false },
   { key: "attendance", label: "Labor Attendance", href: "/attendance", ready: false },
   { key: "ledger", label: "Credit Ledger", href: "/ledger", ready: false },
-  { key: "masters", label: "Master Data", href: "/masters", adminOnly: true, ready: false },
+  { key: "masters", label: "Master Data", href: "/masters", ready: false },
 ];
 
 export function navFor(role: "admin" | "clerk"): NavItem[] {
