@@ -35,7 +35,6 @@ export type BillTypeRule = {
   requires_site: boolean;
   grow_smart_requirement: "optional" | "mandatory";
   party_kind: PartyKind;
-  is_attendance: boolean;
   is_active: boolean;
 };
 
@@ -119,9 +118,6 @@ export function makeBillSchema(ctx: Context) {
         return;
       }
       if (!type.is_active && type.id !== ctx.currentBillTypeId) add("bill_type_id", `"${type.name}" is deactivated.`);
-      if (type.is_attendance && ctx.isNew) {
-        add("bill_type_id", "Monthly attendance sheets are inwarded from the Labor Attendance page.");
-      }
 
       // Office / site
       if (v.applicable_to !== "office" && v.applicable_to !== "site") add("applicable_to", "Choose Main Office or a site.");

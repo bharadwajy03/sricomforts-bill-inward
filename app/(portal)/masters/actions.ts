@@ -93,21 +93,6 @@ export async function saveMaster(entity: MasterEntity, id: string | null, values
 
   const supabase = await createClient();
 
-  // The attendance tracker relies on the Labor Attendance type's category,
-  // site and party settings: keep them as they are.
-  if (entity === "bill_types" && id) {
-    const { data: current } = await supabase
-      .from("bill_types")
-      .select("is_attendance, category_id, requires_site, party_kind")
-      .eq("id", id)
-      .maybeSingle();
-    if (current?.is_attendance) {
-      row.category_id = current.category_id;
-      row.requires_site = current.requires_site;
-      row.party_kind = current.party_kind;
-    }
-  }
-
   // The entity is checked above; the row shape is guaranteed by its schema.
   const table = supabase.from(entity as "sites");
   const { data, error } = id
@@ -127,13 +112,6 @@ export async function setMasterActive(entity: MasterEntity, id: string, active: 
     return { ok: false, error: "Invalid request." };
   }
   const supabase = await createClient();
-
-  if (entity === "bill_types" && !active) {
-    const { data } = await supabase.from("bill_types").select("is_attendance").eq("id", id).maybeSingle();
-    if (data?.is_attendance) {
-      return { ok: false, error: "The Labor Attendance bill type is used by the attendance tracker and cannot be deactivated." };
-    }
-  }
 
   const { data, error } = await supabase
     .from(entity as "sites")

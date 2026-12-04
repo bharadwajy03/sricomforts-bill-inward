@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  CalendarCheck,
   ClipboardList,
   FilePlus2,
   LayoutDashboard,
@@ -18,7 +17,6 @@ const ICONS: Record<NavKey, LucideIcon> = {
   dashboard: LayoutDashboard,
   register: ClipboardList,
   new: FilePlus2,
-  attendance: CalendarCheck,
   ledger: Wallet,
   masters: Settings2,
 };

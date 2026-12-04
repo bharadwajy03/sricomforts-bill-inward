@@ -100,6 +100,21 @@ test("a clerk inwards a petrol bill with the keyboard and goes straight to the n
   await expect(page.getByTestId("status-history")).toContainText("Inwarded");
 });
 
+test("a labour attendance sheet is inwarded like any other bill", async ({ page }) => {
+  await signIn(page, "clerk");
+  await openNewBill(page);
+  await pick(page, /Bill category/, "labour");
+  await expect(page.getByRole("combobox", { name: /Bill category/ })).toHaveText(/Labour Attendance/);
+  await expect(page.getByRole("combobox", { name: /Payment \/ settlement mode/ })).toHaveText(/Monthly Settlement/);
+  await pick(page, /Site \/ project/, "jubilee");
+  await pick(page, /Engineer \/ staff/, "srinivas");
+  await page.getByLabel(/Bill date/).fill("t");
+  await page.getByLabel(/Bill amount/).fill("54000");
+  await page.getByLabel("Remarks / notes").fill("E2E labour 6 helpers × 25 days");
+  await page.keyboard.press("Control+s");
+  await expect(page.getByText(/^Bill saved as SC-INW-\d{4}-\d{4,}\.$/)).toBeVisible();
+});
+
 test("a duplicate Grow Smart number is flagged and needs the split box", async ({ page }) => {
   await signIn(page, "clerk");
   await openNewBill(page);

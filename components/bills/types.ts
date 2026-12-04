@@ -32,7 +32,6 @@ export type ExistingBill = {
   /** yyyy-mm-dd, India time. */
   inwardDate: string;
   status: BillStatus;
-  isAttendance: boolean;
   attachment: ExistingAttachment | null;
   values: BillFormValues;
 };

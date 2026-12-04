@@ -84,10 +84,7 @@ export function BillTypesTab({ billTypes, categories }: { billTypes: BillTypeRow
     {
       header: "Bill type",
       cell: (r) => (
-        <div className="flex flex-col items-start gap-1">
-          <span className="font-medium">{r.name}</span>
-          {r.is_attendance && <Badge variant="secondary">Attendance tracker</Badge>}
-        </div>
+<span className="font-medium">{r.name}</span>
       ),
     },
     { header: "Submitted by", cell: (r) => PARTY_KIND_LABELS[r.party_kind].replace(" (type the name)", "") },
@@ -105,7 +102,6 @@ export function BillTypesTab({ billTypes, categories }: { billTypes: BillTypeRow
   ];
 
   const row = ed.row;
-  const locked = row?.is_attendance ?? false;
   const fields = billTypeFormFields(categories, row);
   const defaults = billTypeFormDefaults(row);
 
@@ -123,16 +119,11 @@ export function BillTypesTab({ billTypes, categories }: { billTypes: BillTypeRow
         onAdd={ed.openNew}
         onEdit={ed.openEdit}
         onToggleActive={toggle("bill_types")}
-        lockedReason={(r) => (r.is_attendance && r.is_active ? "Used by the Labor Attendance tracker — cannot be deactivated." : null)}
       />
       <EntityFormDialog
         {...ed.dialog}
         title={ed.isNew ? "Add New Bill Type" : `Edit bill type`}
-        description={
-          locked
-            ? "This is the Labor Attendance bill type. Its category, site and party settings are fixed because the attendance tracker depends on them."
-            : "Bill types appear in the New Bill Inward form."
-        }
+        description="Bill types appear in the New Bill Inward form."
         fields={fields}
         defaultValues={defaults}
         schema={billTypeSchema}
@@ -145,7 +136,6 @@ export function BillTypesTab({ billTypes, categories }: { billTypes: BillTypeRow
 
 /** Add/Edit fields for a bill type (also used by quick-add on the inward form). */
 export function billTypeFormFields(categories: CategoryRow[], row: BillTypeRow | null): FieldDef[] {
-  const locked = row?.is_attendance ?? false;
   return [
     {
       name: "category_id",
@@ -154,7 +144,6 @@ export function billTypeFormFields(categories: CategoryRow[], row: BillTypeRow |
       required: true,
       options: activeOptions(categories, (c) => c.name, row?.category_id),
       placeholder: "Choose a category",
-      disabled: locked,
     },
     { name: "name", label: "Bill type name", kind: "text", required: true, placeholder: "e.g. Tea & Snacks Bill", maxLength: 80 },
     {
@@ -162,7 +151,6 @@ export function billTypeFormFields(categories: CategoryRow[], row: BillTypeRow |
       label: "Requires Site Selection?",
       kind: "switch",
       description: "On: the bill must be linked to a site. Off: it can be for the main office.",
-      disabled: locked,
     },
     {
       name: "gs_mandatory",
@@ -177,7 +165,6 @@ export function billTypeFormFields(categories: CategoryRow[], row: BillTypeRow |
       required: true,
       options: optionsFrom(PARTY_KIND_LABELS),
       description: "Decides which list the inward form shows for this bill type.",
-      disabled: locked,
     },
     {
       name: "default_settlement_mode",

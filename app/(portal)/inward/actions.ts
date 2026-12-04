@@ -30,7 +30,7 @@ const idSchema = z.uuid();
 async function loadBillTypes(supabase: Supabase) {
   const { data, error } = await supabase
     .from("bill_types")
-    .select("id, name, requires_site, grow_smart_requirement, party_kind, is_attendance, is_active");
+    .select("id, name, requires_site, grow_smart_requirement, party_kind, is_active");
   if (error) throw new Error(error.message);
   return new Map<string, BillTypeRule>(data.map((t) => [t.id, t]));
 }
@@ -107,7 +107,7 @@ export async function updateBill(id: string, values: unknown, attachment: Attach
   const supabase = await createClient();
   const { data: existing } = await supabase
     .from("v_bill_register")
-    .select("id, inward_no, inward_date, status, bill_type_id, is_attendance, attachment_id")
+    .select("id, inward_no, inward_date, status, bill_type_id, attachment_id")
     .eq("id", id)
     .maybeSingle();
   if (!existing?.id) return { ok: false, error: "This bill no longer exists." };
@@ -124,14 +124,6 @@ export async function updateBill(id: string, values: unknown, attachment: Attach
     existingInwardDate: existing.inward_date ?? undefined,
   }).safeParse(values);
   if (!parsed.success) return invalid(parsed.error);
-
-  const nextIsAttendance = billTypes.get(parsed.data.bill_type_id)?.is_attendance ?? false;
-  if (Boolean(existing.is_attendance) !== nextIsAttendance) {
-    const message = existing.is_attendance
-      ? "An attendance sheet bill cannot be changed to another bill type."
-      : "Monthly attendance sheets are inwarded from the Labor Attendance page.";
-    return { ok: false, error: message, fieldErrors: { bill_type_id: message } };
-  }
 
   // inward_at is fixed once saved (database trigger); never sent on update.
   const { inward_at: _ignored, ...row } = parsed.data;

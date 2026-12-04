@@ -15,7 +15,7 @@ export async function loadBillFormMasters(supabase: Supabase): Promise<BillFormM
     supabase.from("bill_categories").select("id, name, sort_order, is_active"),
     supabase
       .from("bill_types")
-      .select("id, name, category_id, requires_site, grow_smart_requirement, party_kind, default_settlement_mode, is_attendance, is_active"),
+      .select("id, name, category_id, requires_site, grow_smart_requirement, party_kind, default_settlement_mode, is_active"),
     supabase.from("sites").select("id, name, client_name, status, is_active"),
     supabase.from("staff").select("id, name, employee_id, role, is_active"),
     supabase.from("contractors").select("id, name, is_active"),

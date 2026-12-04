@@ -37,50 +37,6 @@ export type Database = {
                   Relationships: [
                     
                   ]
-                },"attendance_sheets": {
-                  Row: {
-                    "bill_id": string,"created_at": string,"created_by": string | null,"helpers_count": number,"id": string,"man_days": number,"period_month": string,"project_engineer_id": string | null,"site_id": string,"updated_at": string,"updated_by": string | null
-                  }
-                  ComputedFields: never
-                  Insert: {
-                    "bill_id": string,"created_at"?: string,"created_by"?: string | null,"helpers_count": number,"id"?: string,"man_days": number,"period_month": string,"project_engineer_id"?: string | null,"site_id": string,"updated_at"?: string,"updated_by"?: string | null
-                  }
-                  Update: {
-                    "bill_id"?: string,"created_at"?: string,"created_by"?: string | null,"helpers_count"?: number,"id"?: string,"man_days"?: number,"period_month"?: string,"project_engineer_id"?: string | null,"site_id"?: string,"updated_at"?: string,"updated_by"?: string | null
-                  }
-                  Relationships: [
-                    {
-      foreignKeyName: "attendance_sheets_bill_id_fkey"
-      columns: ["bill_id"]
-isOneToOne: true
-      referencedRelation: "bills"
-      referencedColumns: ["id"]
-    },{
-      foreignKeyName: "attendance_sheets_bill_id_fkey"
-      columns: ["bill_id"]
-isOneToOne: true
-      referencedRelation: "v_bill_register"
-      referencedColumns: ["id"]
-    },{
-      foreignKeyName: "attendance_sheets_project_engineer_id_fkey"
-      columns: ["project_engineer_id"]
-isOneToOne: false
-      referencedRelation: "staff"
-      referencedColumns: ["id"]
-    },{
-      foreignKeyName: "attendance_sheets_site_id_fkey"
-      columns: ["site_id"]
-isOneToOne: false
-      referencedRelation: "sites"
-      referencedColumns: ["id"]
-    },{
-      foreignKeyName: "attendance_sheets_site_id_fkey"
-      columns: ["site_id"]
-isOneToOne: false
-      referencedRelation: "v_site_summary"
-      referencedColumns: ["site_id"]
-    }
-                  ]
                 },"bill_categories": {
                   Row: {
                     "created_at": string,"created_by": string | null,"id": string,"is_active": boolean,"name": string,"sort_order": number,"updated_at": string,"updated_by": string | null
@@ -123,14 +79,14 @@ isOneToOne: false
                   ]
                 },"bill_types": {
                   Row: {
-                    "category_id": string,"created_at": string,"created_by": string | null,"default_settlement_mode": Database["public"]['Enums']["settlement_mode"] | null,"grow_smart_requirement": Database["public"]['Enums']["gs_requirement"],"id": string,"is_active": boolean,"is_attendance": boolean,"name": string,"party_kind": Database["public"]['Enums']["party_kind"],"requires_site": boolean,"updated_at": string,"updated_by": string | null
+                    "category_id": string,"created_at": string,"created_by": string | null,"default_settlement_mode": Database["public"]['Enums']["settlement_mode"] | null,"grow_smart_requirement": Database["public"]['Enums']["gs_requirement"],"id": string,"is_active": boolean,"name": string,"party_kind": Database["public"]['Enums']["party_kind"],"requires_site": boolean,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "category_id": string,"created_at"?: string,"created_by"?: string | null,"default_settlement_mode"?: Database["public"]['Enums']["settlement_mode"] | null,"grow_smart_requirement"?: Database["public"]['Enums']["gs_requirement"],"id"?: string,"is_active"?: boolean,"is_attendance"?: boolean,"name": string,"party_kind"?: Database["public"]['Enums']["party_kind"],"requires_site"?: boolean,"updated_at"?: string,"updated_by"?: string | null
+                    "category_id": string,"created_at"?: string,"created_by"?: string | null,"default_settlement_mode"?: Database["public"]['Enums']["settlement_mode"] | null,"grow_smart_requirement"?: Database["public"]['Enums']["gs_requirement"],"id"?: string,"is_active"?: boolean,"name": string,"party_kind"?: Database["public"]['Enums']["party_kind"],"requires_site"?: boolean,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "category_id"?: string,"created_at"?: string,"created_by"?: string | null,"default_settlement_mode"?: Database["public"]['Enums']["settlement_mode"] | null,"grow_smart_requirement"?: Database["public"]['Enums']["gs_requirement"],"id"?: string,"is_active"?: boolean,"is_attendance"?: boolean,"name"?: string,"party_kind"?: Database["public"]['Enums']["party_kind"],"requires_site"?: boolean,"updated_at"?: string,"updated_by"?: string | null
+                    "category_id"?: string,"created_at"?: string,"created_by"?: string | null,"default_settlement_mode"?: Database["public"]['Enums']["settlement_mode"] | null,"grow_smart_requirement"?: Database["public"]['Enums']["gs_requirement"],"id"?: string,"is_active"?: boolean,"name"?: string,"party_kind"?: Database["public"]['Enums']["party_kind"],"requires_site"?: boolean,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -336,7 +292,7 @@ isOneToOne: false
           Views: {
             "v_bill_register": {
                   Row: {
-                    "amount": number,"applicable_to": Database["public"]['Enums']["applicable_to"],"approved_at": string | null,"attachment_id": string | null,"attachment_mime_type": string | null,"attachment_path": string | null,"attachment_size_kb": number | null,"bill_date": string,"bill_no": string | null,"bill_type_id": string,"bill_type_name": string,"category_id": string,"category_name": string,"contractor_id": string | null,"created_at": string,"created_by": string | null,"driver_id": string | null,"grow_smart_no": string | null,"id": string,"inward_at": string,"inward_date": string | null,"inward_no": string,"is_attendance": boolean,"is_split": boolean,"matched_at": string | null,"party_id": string | null,"party_kind": Database["public"]['Enums']["party_kind"] | null,"party_name": string | null,"payment_reference": string | null,"remarks": string | null,"settled_on": string | null,"settlement_id": string | null,"settlement_mode": Database["public"]['Enums']["settlement_mode"],"site_id": string | null,"site_name": string | null,"staff_id": string | null,"status": Database["public"]['Enums']["bill_status"],"updated_at": string
+                    "amount": number,"applicable_to": Database["public"]['Enums']["applicable_to"],"approved_at": string | null,"attachment_id": string | null,"attachment_mime_type": string | null,"attachment_path": string | null,"attachment_size_kb": number | null,"bill_date": string,"bill_no": string | null,"bill_type_id": string,"bill_type_name": string,"category_id": string,"category_name": string,"contractor_id": string | null,"created_at": string,"created_by": string | null,"driver_id": string | null,"grow_smart_no": string | null,"id": string,"inward_at": string,"inward_date": string | null,"inward_no": string,"is_split": boolean,"matched_at": string | null,"party_id": string | null,"party_kind": Database["public"]['Enums']["party_kind"] | null,"party_name": string | null,"payment_reference": string | null,"remarks": string | null,"settled_on": string | null,"settlement_id": string | null,"settlement_mode": Database["public"]['Enums']["settlement_mode"],"site_id": string | null,"site_name": string | null,"staff_id": string | null,"status": Database["public"]['Enums']["bill_status"],"updated_at": string
                   }
                   ComputedFields: never
                   Relationships: [
@@ -449,11 +405,6 @@ isOneToOne: false
 "admin_set_password":
 { Args: { "p_password": string,"p_user_id": string }; Returns: undefined
                            },
-"attendance_tracker":
-{ Args: { "p_month": string }; Returns: {
-              "amount": number,"attachment_path": string,"attendance_id": string,"bill_id": string,"bill_status": Database["public"]['Enums']["bill_status"],"client_name": string,"helpers_count": number,"inward_at": string,"inward_no": string,"man_days": number,"project_engineer_id": string,"project_engineer_name": string,"received": boolean,"site_id": string,"site_name": string
-            }[]
-                           },
 "check_portal_password":
 { Args: { "p_password": string }; Returns: undefined
                            },
@@ -462,9 +413,6 @@ isOneToOne: false
                            },
 "is_admin":
 { Args: Record<PropertyKey, never>; Returns: boolean
-                           },
-"record_attendance_sheet":
-{ Args: { "p_amount": number,"p_attachment_id"?: string,"p_bill_date": string,"p_grow_smart_no"?: string,"p_helpers_count": number,"p_man_days": number,"p_period_month": string,"p_remarks"?: string,"p_settlement_mode"?: Database["public"]['Enums']["settlement_mode"],"p_site_id": string,"p_submitted_by"?: string }; Returns: string
                            },
 "search_bills":
 { Args: { "p_bill_type"?: string,"p_category"?: string,"p_from"?: string,"p_gs"?: string,"p_party_id"?: string,"p_party_kind"?: Database["public"]['Enums']["party_kind"],"p_party_name"?: string,"p_q"?: string,"p_settlement"?: Database["public"]['Enums']["settlement_mode"],"p_site"?: string,"p_status"?: Database["public"]['Enums']["bill_status"],"p_to"?: string }; Returns: {
@@ -490,7 +438,6 @@ isOneToOne: false
 "inward_at": string,
 "inward_date": string | null,
 "inward_no": string,
-"is_attendance": boolean,
 "is_split": boolean,
 "matched_at": string | null,
 "party_id": string | null,

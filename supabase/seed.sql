@@ -19,23 +19,23 @@ insert into public.bill_categories (id, name, sort_order) values
 -- Bill types
 -- ---------------------------------------------------------------------------
 insert into public.bill_types
-  (id, category_id, name, requires_site, grow_smart_requirement, party_kind, default_settlement_mode, is_attendance)
+  (id, category_id, name, requires_site, grow_smart_requirement, party_kind, default_settlement_mode)
 values
   -- Office
-  ('22222222-0000-4000-8000-000000000001', '11111111-0000-4000-8000-000000000001', 'Water Bill',                false, 'optional',  'utility',    'office_cash_upi',        false),
-  ('22222222-0000-4000-8000-000000000002', '11111111-0000-4000-8000-000000000001', 'Power/Electricity Bill',    false, 'optional',  'utility',    'office_cash_upi',        false),
-  ('22222222-0000-4000-8000-000000000003', '11111111-0000-4000-8000-000000000001', 'Milk Bill',                 false, 'optional',  'utility',    'monthly_settlement',     false),
-  ('22222222-0000-4000-8000-000000000004', '11111111-0000-4000-8000-000000000001', 'Stationery Bill',           false, 'optional',  'staff',      'office_cash_upi',        false),
-  ('22222222-0000-4000-8000-000000000005', '11111111-0000-4000-8000-000000000001', 'Courier Bill',              false, 'optional',  'utility',    'office_cash_upi',        false),
+  ('22222222-0000-4000-8000-000000000001', '11111111-0000-4000-8000-000000000001', 'Water Bill',                false, 'optional',  'utility',    'office_cash_upi'),
+  ('22222222-0000-4000-8000-000000000002', '11111111-0000-4000-8000-000000000001', 'Power/Electricity Bill',    false, 'optional',  'utility',    'office_cash_upi'),
+  ('22222222-0000-4000-8000-000000000003', '11111111-0000-4000-8000-000000000001', 'Milk Bill',                 false, 'optional',  'utility',    'monthly_settlement'),
+  ('22222222-0000-4000-8000-000000000004', '11111111-0000-4000-8000-000000000001', 'Stationery Bill',           false, 'optional',  'staff',      'office_cash_upi'),
+  ('22222222-0000-4000-8000-000000000005', '11111111-0000-4000-8000-000000000001', 'Courier Bill',              false, 'optional',  'utility',    'office_cash_upi'),
   -- Site engineer
-  ('22222222-0000-4000-8000-000000000006', '11111111-0000-4000-8000-000000000002', 'Petrol/Fuel Bill',          true,  'mandatory', 'staff',      'engineer_reimbursement', false),
-  ('22222222-0000-4000-8000-000000000007', '11111111-0000-4000-8000-000000000002', 'Site Material Purchase',    true,  'mandatory', 'staff',      'engineer_reimbursement', false),
-  ('22222222-0000-4000-8000-000000000008', '11111111-0000-4000-8000-000000000002', 'Site Misc. Expenses',       true,  'optional',  'staff',      'engineer_reimbursement', false),
+  ('22222222-0000-4000-8000-000000000006', '11111111-0000-4000-8000-000000000002', 'Petrol/Fuel Bill',          true,  'mandatory', 'staff',      'engineer_reimbursement'),
+  ('22222222-0000-4000-8000-000000000007', '11111111-0000-4000-8000-000000000002', 'Site Material Purchase',    true,  'mandatory', 'staff',      'engineer_reimbursement'),
+  ('22222222-0000-4000-8000-000000000008', '11111111-0000-4000-8000-000000000002', 'Site Misc. Expenses',       true,  'optional',  'staff',      'engineer_reimbursement'),
   -- Vendor & logistics
-  ('22222222-0000-4000-8000-000000000009', '11111111-0000-4000-8000-000000000003', 'Contractor Credit Bill',    true,  'optional',  'contractor', 'credit_pay_later',       false),
-  ('22222222-0000-4000-8000-000000000010', '11111111-0000-4000-8000-000000000003', 'Driver Delivery Bill',      false, 'optional',  'driver',     'credit_pay_later',       false),
+  ('22222222-0000-4000-8000-000000000009', '11111111-0000-4000-8000-000000000003', 'Contractor Credit Bill',    true,  'optional',  'contractor', 'credit_pay_later'),
+  ('22222222-0000-4000-8000-000000000010', '11111111-0000-4000-8000-000000000003', 'Driver Delivery Bill',      false, 'optional',  'driver',     'credit_pay_later'),
   -- Labor
-  ('22222222-0000-4000-8000-000000000011', '11111111-0000-4000-8000-000000000004', 'Monthly Helper/Labor Attendance Sheet', true, 'optional', 'staff', 'monthly_settlement', true);
+  ('22222222-0000-4000-8000-000000000011', '11111111-0000-4000-8000-000000000004', 'Labour Attendance', true, 'optional', 'staff', 'monthly_settlement');
 
 -- ---------------------------------------------------------------------------
 -- Staff: 2 project engineers, 2 site engineers, 1 office staff
@@ -119,8 +119,7 @@ from (values
 order by v.days_ago desc, v.id;
 
 -- ---------------------------------------------------------------------------
--- Labor attendance for the current month:
---   Gachibowli → received (bill + sheet); Jubilee Hills & Secunderabad → pending.
+-- A labour attendance sheet for the current month (an ordinary bill).
 -- ---------------------------------------------------------------------------
 insert into public.bills
   (id, inward_at, bill_date, bill_type_id, applicable_to, site_id, staff_id, grow_smart_no,
@@ -131,8 +130,3 @@ values
    '33333333-0000-4000-8000-000000000001', 'GS-2026-8870',
    'ATT-GTP-' || to_char(now() at time zone 'Asia/Kolkata', 'MMYYYY'), 96000.00, 'monthly_settlement', 'inwarded',
    '8 helpers × 24 days');
-
-insert into public.attendance_sheets (site_id, period_month, project_engineer_id, helpers_count, man_days, bill_id) values
-  ('44444444-0000-4000-8000-000000000001',
-   date_trunc('month', now() at time zone 'Asia/Kolkata')::date,
-   '33333333-0000-4000-8000-000000000001', 8, 192, '88888888-0000-4000-8000-000000000019');

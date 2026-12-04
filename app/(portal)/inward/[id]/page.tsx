@@ -38,7 +38,7 @@ async function Bill({ params }: { params: PageProps<"/inward/[id]">["params"] })
   const [{ data: bill, error }, masters, { data: history }] = await Promise.all([
     supabase
       .from("bills")
-      .select("*, bill_types(name, is_attendance), attachments(id, storage_path, mime_type, compressed_size_kb, original_filename)")
+      .select("*, bill_types(name), attachments(id, storage_path, mime_type, compressed_size_kb, original_filename)")
       .eq("id", id)
       .maybeSingle(),
     loadBillFormMasters(supabase),
@@ -58,7 +58,6 @@ async function Bill({ params }: { params: PageProps<"/inward/[id]">["params"] })
     inwardAt: bill.inward_at,
     inwardDate: todayISO(new Date(bill.inward_at)),
     status: bill.status,
-    isAttendance: bill.bill_types?.is_attendance ?? false,
     attachment: attachment
       ? {
           id: attachment.id,

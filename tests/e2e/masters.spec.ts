@@ -97,10 +97,6 @@ test("a clerk adds a bill type with the site and Grow Smart toggles", async ({ p
   await signIn(page, "clerk");
   await openMasters(page, "Bill Types");
 
-  // The Labor Attendance type cannot be switched off.
-  const attendance = page.getByRole("row", { name: /Attendance tracker/ });
-  await expect(attendance.getByRole("switch")).toBeDisabled();
-
   await page.getByRole("button", { name: "Add New Bill Type" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("combobox", { name: "Category" }).click();

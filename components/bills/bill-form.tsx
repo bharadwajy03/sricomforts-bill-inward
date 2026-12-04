@@ -183,7 +183,7 @@ export function BillForm({ role, masters, existing }: Props) {
   const billTypeOptions = useMemo<ComboOption[]>(() => {
     const catById = new Map(masters.categories.map((c) => [c.id, c]));
     return billTypes
-      .filter((t) => (t.is_active && (!t.is_attendance || existing?.isAttendance)) || t.id === keep?.bill_type_id)
+      .filter((t) => t.is_active || t.id === keep?.bill_type_id)
       .sort((a, b) => {
         const ca = catById.get(a.category_id);
         const cb = catById.get(b.category_id);
@@ -195,7 +195,7 @@ export function BillForm({ role, masters, existing }: Props) {
         group: catById.get(t.category_id)?.name,
         hint: t.grow_smart_requirement === "mandatory" ? "GS required" : undefined,
       }));
-  }, [billTypes, masters.categories, keep?.bill_type_id, existing?.isAttendance]);
+  }, [billTypes, masters.categories, keep?.bill_type_id]);
 
   const siteOptions = useMemo<ComboOption[]>(
     () =>
@@ -505,7 +505,7 @@ export function BillForm({ role, masters, existing }: Props) {
                   placeholder="Choose the bill type…"
                   searchPlaceholder="Search bill types…"
                   invalid={fieldState.invalid}
-                  disabled={disabled || existing?.isAttendance}
+                  disabled={disabled}
                   footer={(close) => (
                     <Button
                       type="button"
@@ -525,7 +525,6 @@ export function BillForm({ role, masters, existing }: Props) {
                   <FieldDescription>
                     {billType.requires_site ? "Needs a site" : "Office or site"} · Grow Smart No.{" "}
                     {billType.grow_smart_requirement === "mandatory" ? "mandatory" : "optional"}
-                    {existing?.isAttendance && " · Attendance sheet details are edited on the Labor Attendance page"}
                   </FieldDescription>
                 )}
                 {fieldState.error && <FieldError errors={[fieldState.error]} />}
@@ -970,7 +969,6 @@ export function BillForm({ role, masters, existing }: Props) {
             grow_smart_requirement: values.gs_mandatory === true ? "mandatory" : "optional",
             party_kind: values.party_kind as FormBillType["party_kind"],
             default_settlement_mode: values.default_settlement_mode === NONE ? null : (values.default_settlement_mode as FormBillType["default_settlement_mode"]),
-            is_attendance: false,
             is_active: true,
           };
           setAddedTypes((list) => [...list, added]);

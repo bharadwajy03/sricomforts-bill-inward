@@ -147,10 +147,9 @@ select lives_ok($$
   update public.sites set is_active = false where id = '44444444-0000-4000-8000-000000000003'
 $$, 'Clerk can edit / deactivate a site');
 
-select throws_ok($$
-  insert into public.bill_types (category_id, name, party_kind, is_attendance)
-  values ('11111111-0000-4000-8000-000000000004', 'Second Attendance Type', 'staff', true)
-$$, '23505', null, 'Only one attendance bill type can exist');
+select lives_ok($$
+  update public.bill_types set is_active = false where name = 'Labour Attendance'
+$$, 'Labour Attendance is an ordinary bill type a clerk can change');
 
 -- Filtered by RLS (0 rows); verified in the admin section below.
 update public.profiles set full_name = 'Hacked' where id = 'aaaaaaaa-0000-4000-8000-000000000001';

@@ -14,7 +14,7 @@ This plan covers the database design (PRD §6.1) and the build order for the app
 | Primary keys | `uuid` with `default gen_random_uuid()` |
 | Money | `numeric(12,2)`, never `float`. Formatted in the UI as `₹1,25,400.00` via `Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' })` |
 | Timestamps | `timestamptz`; app displays in `Asia/Kolkata`, dates as DD/MM/YYYY |
-| Business dates | `date` (bill date, settlement date, attendance month) |
+| Business dates | `date` (bill date, settlement date) |
 | Deletion of master data | Never hard-deleted; `is_active boolean default true` (PRD: "Deactivate") |
 | Audit columns | Every transactional table has `created_at`, `created_by`, `updated_at`, `updated_by` (set by trigger from `auth.uid()`) |
 | Naming | snake_case tables (plural) and columns |
@@ -65,7 +65,6 @@ Created automatically by a trigger on `auth.users` insert. Only admins can chang
 | grow_smart_requirement | gs_requirement not null default `optional` | PRD "Requires Grow Smart Unique No.?" |
 | party_kind | party_kind not null default `none` | Drives the "Submitted By / Party" dropdown |
 | default_settlement_mode | settlement_mode null | Pre-fills the form (e.g. Contractor Credit Bill → `credit_pay_later`) |
-| is_attendance | boolean not null default false | System flag: marks the "Monthly Helper/Labor Attendance Sheet" type. Exactly one active row may be `true` (partial unique index) |
 | is_active | boolean | |
 
 #### `staff` — Engineers & Staff master
@@ -188,21 +187,8 @@ Written only by trigger. Read-only for everyone.
 
 Check: exactly one of `contractor_id`, `driver_id` is set (`num_nonnulls(...) = 1`). The paid total is **not stored**; `v_settlements` derives it from the linked bills, so it can never drift.
 
-#### `attendance_sheets` — monthly labor sheet details (PRD §3.D)
-| Column | Type | Notes |
-|---|---|---|
-| id | uuid PK | |
-| site_id | uuid not null | FK → `sites` |
-| period_month | date not null | Always the 1st of the month (check `extract(day from period_month) = 1`) |
-| project_engineer_id | uuid null | FK → `staff`; copied from the site when saved, so history survives engineer changes |
-| helpers_count | int not null | check `> 0` |
-| man_days | numeric(6,1) not null | check `> 0` |
-| bill_id | uuid not null unique | FK → `bills` (bill type = the `is_attendance` type) |
-| audit columns | | |
-
-Unique `(site_id, period_month)`.
-
-**Design choice:** a received attendance sheet is also a row in `bills`. Its amount, attachment, Grow Smart number and settlement status live on the bill. Dashboard totals, the register and exports therefore include labor automatically, with one source of truth for money. "Pending" sheets have no row: they are active sites with no sheet for the month (computed by `attendance_tracker`, §1.6).
+#### Labour attendance — an ordinary bill type (decision 11)
+The monthly helper/labour attendance sheet is inwarded as a normal bill of type **Labour Attendance** (category Labor / Manpower, needs a site, submitted by the project engineer, default mode Monthly Settlement). Helpers and man-days go in the remarks. There is no separate attendance table or month tracker (migration `…012` removed `attendance_sheets`, its two RPCs and `bill_types.is_attendance`).
 
 #### `inward_counters` — per-year sequence for inward numbers
 | Column | Type | Notes |
@@ -217,7 +203,6 @@ bill_categories 1──* bill_types 1──* bills
 sites 1──* bills          sites *──1 staff (project_engineer)
 staff 1──* bills          contractors 1──* bills         drivers 1──* bills
 attachments 1──1 bills    settlements 1──* bills
-bills 1──0..1 attendance_sheets     sites 1──* attendance_sheets
 bills 1──* bill_status_history      auth.users 1──1 profiles
 ```
 
@@ -233,8 +218,6 @@ bills 1──* bill_status_history      auth.users 1──1 profiles
 | `enforce_bill_workflow()` | before insert/update on `bills` | **Clerk:** may only set `inwarded` / `matched_grow_smart`, and cannot change any field once a bill is `approved_for_payment` or `settled`. **Admin:** any transition, e.g. approving a bill with no Grow Smart number straight from `inwarded`. `matched_grow_smart` requires a Grow Smart number. Leaving `settled` clears the settlement fields. `matched_*` / `approved_*` stamps always use server time and the session user |
 | `log_bill_status()` | after insert/update of `status` on `bills` | Inserts into `bill_status_history` (settlements note the payment reference) |
 | `settle_bills(p_bill_ids uuid[], p_paid_on date, p_reference text, p_notes text)` | RPC, `security invoker` | Admin only. Locks the bills, checks they belong to one contractor/driver and are not yet settled, inserts a `settlements` row, and sets `status='settled'`, `settled_on`, `payment_reference`, `settlement_id`. Returns the settlement id |
-| `record_attendance_sheet(...)` | RPC, `security invoker` | Labor Attendance "Record sheet": creates the attendance bill + `attendance_sheets` row in one transaction; defaults the submitter to the site's project engineer; refuses a second sheet for the same site and month |
-| `attendance_tracker(p_month date)` | RPC | Active sites × month, left-joined to `attendance_sheets`/`bills` → site, project engineer, `received` boolean, helpers, man-days, amount, bill status, attachment path |
 
 The Grow Smart lookup bar queries `v_bill_register` directly (`grow_smart_no ilike …`), so no separate RPC is needed.
 
@@ -262,7 +245,6 @@ RLS is enabled on **every** table. Helper functions (`security definer`, `stable
 | bill_categories, bill_types, staff, sites, contractors, drivers | active user | active user (admin **and clerk**, decision 8) | active user | none (deactivate instead) |
 | bills | active user | active user | active user (transition trigger limits clerks) | clerk: only `inwarded`/`matched_grow_smart`; admin: any non-settled. Settled bills are never deleted |
 | attachments | active user | active user | none | admin, or the uploader while no bill references it (orphan cleanup) |
-| attendance_sheets | active user | active user | active user while the linked bill is not settled | follows its bill (cascade) |
 | settlements | active user | via `settle_bills()` (admin) | admin | none |
 | bill_status_history | active user | trigger only | none | none |
 | inward_counters | none (trigger only) | — | — | — |
@@ -304,7 +286,7 @@ Since the client always produces JPEG, PNG/WebP never reach Storage in practice.
 - 3 active sites: Gachibowli Tech Park HVAC, Jubilee Hills Commercial Tower, Secunderabad Hospital Chiller Site.
 - 4 engineers (2 project, 2 site) + 1 office staff; 3 contractors (copper pipes, ducting, refrigerant gas); 2 drivers.
 - 18 bills across office utilities, site petrol/purchases with GS numbers (`GS-2026-8841` …), contractor credit and driver bills, in mixed statuses, including 1 settlement covering 2 contractor bills.
-- 1 received attendance sheet (bill + `attendance_sheets` row) for one site for the current month; the other sites appear as pending.
+- 1 Labour Attendance bill for one site for the current month.
 - Seed bills have no attachments (no fake files in Storage).
 - 2 login users (1 admin, 1 clerk), created through Supabase Auth with credentials from local env, never committed.
 
@@ -337,7 +319,7 @@ Each phase ends with `npx tsc --noEmit` and `npm run build` passing with zero er
 - Local stack via Docker (`npm run db:start`), Supabase CLI 3.5.0 as a dev dependency, Postgres 17. Studio: http://127.0.0.1:54323.
 - `supabase/config.jsonc`: public sign-up **off** (users are created by an admin), passwords ≥ 10 characters with letters and digits.
 - Migrations in `supabase/migrations/`: `…01_enums_and_masters`, `…02_bills_and_attachments`, `…03_functions_triggers`, `…04_views`, `…05_rls`, `…06_storage`.
-- `supabase/seed.sql`: data per §1.10 (19 bills, inward numbers in date order; 1 settlement; current month attendance = 1 received / 2 pending).
+- `supabase/seed.sql`: data per §1.10 (19 bills, inward numbers in date order; 1 settlement; 1 Labour Attendance bill this month).
 - `scripts/create-users.mjs`: creates or updates admin/clerk logins through the Admin API. It needs the secret key from the shell environment, never from `.env.local`.
 - `.env.local` (git-ignored) / `.env.example`: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (the new `sb_publishable_…` key that replaces the anon key).
 - `lib/database.types.ts` generated (`npm run db:types`).
@@ -375,7 +357,7 @@ Each phase ends with `npx tsc --noEmit` and `npm run build` passing with zero er
 ### Phase 5 — Master Data (`/masters`) ✅ (done 05/12/2026)
 - Tabs (open to **clerks and admins**, decision 8): Bill Types (grouped by category, "Add New Bill Type", toggles *Requires Site Selection?* and *Grow Smart No. mandatory?*, submitted-by party, default settlement mode), Categories, Sites / Projects, Engineers & Staff, Contractors, Drivers. **Users** tab is admin-only. The tab is kept in the URL (`?tab=sites`).
 - Each tab: search, Active/Inactive filter, Add/Edit dialog validated with the same zod schema in the browser and in the server action (`lib/masters/schemas.ts`), Active switch, toast on save. Nothing is deleted. Input is cleaned before saving: Indian mobile numbers (`+91 98480-12345` → `9848012345`), upper-case GSTIN, employee ID and vehicle numbers, and ₹ rates.
-- The Labor Attendance bill type cannot be deactivated, and its category, site and party settings are locked (in the UI and in the server action).
+- ~~The Labor Attendance bill type was locked~~ — no longer: since decision 11 it is an ordinary bill type.
 - **Users without the secret key** (migration `0009_admin_user_functions`): `admin_create_user()` and `admin_set_password()` are security-definer database functions that check `is_admin()` first, so the web app never holds the Supabase secret key. Admins create a login with a generated password, which is shown once with a Copy button. Admins can reset passwords (this signs the user out everywhere), change the name or role, and deactivate a user (the trigger ends their sessions at once). An admin cannot deactivate their own login, and the last admin is protected.
 - Fixes found while testing:
   - **Sign out now ends only the current browser's session.** Supabase's default signed the same login out on every PC.
@@ -447,10 +429,8 @@ Each phase ends with `npx tsc --noEmit` and `npm run build` passing with zero er
 ### Phase 8 — Site Tracker — ❌ dropped (owner decision 05/12/2026, decision 10)
 - Not built. The Inward Register already does the job: filter by site to see a site's bills and total ₹, and use the Grow Smart No. filter to check whether a bill has arrived.
 
-### Phase 9 — Labor Attendance (`/attendance`)
-- Month picker (default current month) → grid from `attendance_tracker`: site, project engineer, Pending/Received badge, helpers, man-days, ₹, settlement status.
-- "Record sheet" on a pending row opens a dialog: helpers, man-days, amount, scan upload, optional GS no. It creates the bill and the attendance row in one RPC call.
-- **Done when:** recording a sheet flips the row to Received and it appears in the register and dashboard.
+### Phase 9 — Labor Attendance — ❌ dropped (owner decision 05/12/2026, decision 11)
+- No attendance page. The sheet is inwarded on New Bill Inward with the bill type **Labour Attendance** and shows up in the register, exports and dashboard like every other bill.
 
 ### Phase 10 — Credit Ledger (`/ledger`)
 - Table from `v_party_ledger` (contractors and drivers tabs): bill count, billed, paid, outstanding.
@@ -460,7 +440,7 @@ Each phase ends with `npx tsc --noEmit` and `npm run build` passing with zero er
 
 ### Phase 11 — Dashboard (`/`)
 - Period selector (this month default).
-- KPI cards: Total Bills (count + ₹), Pending GS Verification (count + ₹), Unsettled Contractor & Driver Dues (₹), Pending Attendance Sheets (sites), Storage Used / Saved.
+- KPI cards: Total Bills (count + ₹), Pending GS Verification (count + ₹), Unsettled Contractor & Driver Dues (₹), Storage Used / Saved.
 - Charts: spending by bill type (bar/donut, Recharts); site-wise summary table.
 - Mobile-responsive (cards stack; tables scroll).
 - **Done when:** every figure matches a manual query on seed data.
@@ -479,7 +459,7 @@ app/
   (portal)/layout.tsx          sidebar + header
   (portal)/page.tsx            dashboard
   (portal)/inward/             register, new, [id]
-  (portal)/attendance/  ledger/  masters/
+  (portal)/ledger/  masters/
 components/
   ui/                          shadcn
   attachment-input.tsx  data-table.tsx  kpi-card.tsx  ...
@@ -504,6 +484,7 @@ proxy.ts
 8. **Clerks maintain master data** (05/12/2026): the clerk adds all bills and the bill types, categories, sites, staff, contractors and drivers, and can edit or deactivate them (migration `0008_clerk_master_data`). Still admin-only: user logins, approving and settling bills.
 9. **User management stays inside the database** (05/12/2026): admins add users and reset passwords in Master Data → Users through admin-checked database functions. The Supabase secret key is never given to the web app; `scripts/create-users.mjs` remains for creating the very first admin.
 10. **No Site Tracker page** (05/12/2026): the owner does not need it. Per-site totals and the Grow Smart lookup come from the Inward Register filters (and the dashboard site table in Phase 11).
+11. **Labour attendance is a simple bill** (05/12/2026): no Labor Attendance page or month tracker. The existing attendance type was renamed **Labour Attendance** and is an ordinary bill type (clerks can edit or deactivate it like any other).
 
 ## Branding
 

@@ -10,12 +10,10 @@ const petrol: BillTypeRule = {
   requires_site: true,
   grow_smart_requirement: "mandatory",
   party_kind: "staff",
-  is_attendance: false,
   is_active: true,
 };
 const water: BillTypeRule = { ...petrol, id: "22222222-2222-4222-8222-222222222222", name: "Water Bill", requires_site: false, grow_smart_requirement: "optional", party_kind: "utility" };
-const attendance: BillTypeRule = { ...petrol, id: "33333333-3333-4333-8333-333333333333", name: "Attendance", is_attendance: true, grow_smart_requirement: "optional" };
-const types = new Map([petrol, water, attendance].map((t) => [t.id, t]));
+const types = new Map([petrol, water].map((t) => [t.id, t]));
 
 const base: BillFormValues = {
   bill_type_id: petrol.id,
@@ -63,7 +61,6 @@ describe("bill form rules", () => {
     expect(errorsOf({ applicable_to: "office", site_id: "" }).applicable_to).toMatch(/must be linked to a site/);
     expect(errorsOf({ party_id: "" }).party_id).toBe("Choose the engineer / staff member.");
     expect(errorsOf({ bill_type_id: water.id, applicable_to: "office", site_id: "", party_name: " " }).party_name).toMatch(/utility provider/);
-    expect(errorsOf({ bill_type_id: attendance.id }).bill_type_id).toMatch(/Labor Attendance/);
   });
 
   it("checks dates, amount and the inward time window", () => {
