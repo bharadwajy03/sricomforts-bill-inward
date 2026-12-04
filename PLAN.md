@@ -362,12 +362,16 @@ Each phase ends with `npx tsc --noEmit` and `npm run build` passing with zero er
 - A screenshot check confirmed the compressed 233 KB image keeps the invoice number, date, line amounts, GSTIN and total readable.
 - Moved to Phase 4: `proxy.ts` (session refresh + redirect to `/login`). It needs the login page to exist.
 
-### Phase 4 — Auth & app shell
-- `proxy.ts` (Next 16 name for middleware): refresh the Supabase session on each request; redirect signed-out users to `/login`.
-- `/login` (email + password via Supabase Auth); sign-out.
-- Layout: branded header "Sri Comforts Air Products & Services — Bill Inward Portal", sidebar (Dashboard, Inward Register, + New Bill Inward, Site Tracker, Labor Attendance, Credit Ledger, Master Data), user name + role badge.
-- Role context from `profiles`; Master Data hidden for clerks; collapsible sidebar on mobile.
-- **Done when:** both seed users log in; clerk does not see admin-only items.
+### Phase 4 — Auth & app shell ✅ (done 05/12/2026)
+- **Username login (owner decision 05/12/2026):** a plain page with the logo, Username, Password and Sign in. No email, no sign-up, no reset-by-email ("Forgot your password? Ask the admin."). Each username is stored in Supabase Auth as `<username>@users.sricomforts.internal`; no mail is ever sent there (`lib/auth/username.ts`). Usernames are 3–30 characters, lower-case letters, digits and `. _ -`, case-insensitive at login.
+- Migration `…07_usernames.sql`: `profiles.username` (unique, format check, cannot be changed later); sign-up trigger fills it in.
+- `scripts/create-users.mjs <admin|clerk> <username> "Full Name"` creates or updates a login. **Bug found and fixed:** the Auth server applies `app_metadata` after the insert trigger runs, so the role is now set on the profile explicitly after creation.
+- `proxy.ts`: refreshes the session cookie; signed-out visitors go to `/login?next=…`; signed-in users are sent away from `/login`. Auth-cookie responses carry no-cache headers.
+- `lib/auth/session.ts`: `getCurrentUser()` (verified with the Auth server, cached per request, `await connection()` first because the SDK reads the clock) and `requireAdmin()`. A deactivated user with a live session is signed out through `/logout?reason=inactive`.
+- Login: server action with a generic "Incorrect username or password." message, a "Too many attempts" message on rate limiting, a deactivated-account check, and a safe `next` redirect. `/logout` handles the POST from the Sign out button.
+- Shell `app/(portal)/layout.tsx`: header with the transparent logo (`public/brand/sricomforts-logo-transparent.png`, trimmed from the original), the full title on wide screens, the user's name and username, a role badge and Sign out. Sidebar on desktop, slide-out menu on phones. The user-dependent parts stream in behind `<Suspense>`, so the shell prerenders.
+- `lib/nav.ts`: a section appears in the menu only when its page is built (`ready: true`), so there are no dead links. Master Data is admin-only.
+- Tests: 6 new Playwright tests: redirect when signed out, no email field, wrong password, case-insensitive username, clerk/admin badges, sign-out, phone menu. A one-off check confirmed deactivated users are refused and signed out mid-session. All suites pass: unit 13, browser 10, integration 2, pgTAP 30.
 
 ### Phase 5 — Master Data (`/masters`)
 - Tabs: Bill Types (grouped by category, with the three toggles + "+ Add New Bill Type"), Sites, Staff, Contractors, Drivers, Users (admin assigns roles).
@@ -446,6 +450,7 @@ proxy.ts
 4. **Who settles bills** in the Credit Ledger: **admin only**, matching "Approvals" being admin in PRD §4.
 5. ~~Inward number reset~~ — **Decided (05/12/2026):** follows the regular calendar year, January–December. Numbering restarts at 0001 on 1 January (SC-INW-2026-0001, SC-INW-2027-0001). The year comes from `inward_at` in `Asia/Kolkata`.
 6. **One attachment per bill**, as the PRD describes. A multi-page bill is uploaded as one photo or one PDF.
+7. **Login with a username and password, no email** (05/12/2026). Admins create the accounts and reset passwords.
 
 ## Branding
 

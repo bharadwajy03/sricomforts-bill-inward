@@ -22,6 +22,9 @@ values
    'former.test@example.test', '{}', '{}', now(), now());
 
 update public.profiles set is_active = false where id = 'aaaaaaaa-0000-4000-8000-000000000003';
+-- Make the test admin the only active admin (other local logins may exist; rolled back at the end).
+update public.profiles set is_active = false
+ where role = 'admin' and id <> 'aaaaaaaa-0000-4000-8000-000000000001';
 
 select is(
   (select string_agg(role::text, ',' order by email) from public.profiles where email like '%.test@example.test'),

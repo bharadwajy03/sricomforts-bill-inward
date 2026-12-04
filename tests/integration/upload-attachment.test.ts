@@ -7,11 +7,12 @@ import { createClient } from "@supabase/supabase-js";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "@/lib/database.types";
 import type { PreparedFile } from "@/lib/compressFile";
+import { usernameToEmail } from "@/lib/auth/username";
 import { discardAttachment, getAttachmentUrl, uploadAttachment } from "@/lib/uploadAttachment";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!;
-const email = process.env.TEST_CLERK_EMAIL ?? "clerk@sricomforts.test";
+const email = usernameToEmail(process.env.TEST_CLERK_USERNAME ?? "clerk");
 const password = process.env.TEST_CLERK_PASSWORD ?? "LocalDev2026pass";
 
 const supabase = createClient<Database>(url, key, { auth: { persistSession: false } });
