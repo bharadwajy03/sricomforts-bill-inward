@@ -1,0 +1,443 @@
+# PLAN — Sri Comforts Bill Inward Portal
+
+Source of truth for requirements: [PRD.md](PRD.md). Project rules: [CLAUDE.md](CLAUDE.md).
+This plan covers the database design (PRD §6.1) and the build order for the application (PRD §6.2–6.3).
+
+---
+
+## Part 1 — Database Schema (Supabase PostgreSQL)
+
+### 1.1 Conventions
+
+| Topic | Rule |
+|---|---|
+| Primary keys | `uuid` with `default gen_random_uuid()` |
+| Money | `numeric(12,2)`, never `float`. Formatted in the UI as `₹1,25,400.00` via `Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' })` |
+| Timestamps | `timestamptz`; app displays in `Asia/Kolkata`, dates as DD/MM/YYYY |
+| Business dates | `date` (bill date, settlement date, attendance month) |
+| Deletion of master data | Never hard-deleted; `is_active boolean default true` (PRD: "Deactivate") |
+| Audit columns | Every transactional table has `created_at`, `created_by`, `updated_at`, `updated_by` (set by trigger from `auth.uid()`) |
+| Naming | snake_case tables (plural) and columns |
+
+### 1.2 Enums
+
+| Enum | Values | Used by |
+|---|---|---|
+| `app_role` | `admin`, `clerk` | `profiles.role` |
+| `staff_role` | `site_engineer`, `project_engineer`, `office_staff` | `staff.role` |
+| `site_status` | `active`, `completed` | `sites.status` |
+| `party_kind` | `staff`, `contractor`, `driver`, `utility`, `none` | `bill_types.party_kind` — decides which "Submitted By" dropdown the form shows |
+| `gs_requirement` | `optional`, `mandatory` | `bill_types.grow_smart_requirement` |
+| `applicable_to` | `office`, `site` | `bills.applicable_to` |
+| `settlement_mode` | `credit_pay_later`, `engineer_reimbursement`, `office_cash_upi`, `monthly_settlement` | `bills.settlement_mode` |
+| `bill_status` | `inwarded`, `matched_grow_smart`, `approved_for_payment`, `settled` | `bills.status` |
+| `driver_settlement_type` | `per_trip`, `per_day`, `monthly` | `drivers.settlement_type` |
+
+### 1.3 Tables
+
+#### `profiles` — app users (1:1 with `auth.users`)
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | FK → `auth.users.id` on delete cascade |
+| full_name | text not null | |
+| role | app_role not null default `clerk` | |
+| is_active | boolean default true | Inactive users fail every RLS check |
+| created_at | timestamptz | |
+
+Created automatically by a trigger on `auth.users` insert. Only admins can change `role` / `is_active`.
+
+#### `bill_categories` — groups (Office Bills, Site Engineer Bills, Vendor & Logistics Bills, Labor / Manpower)
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| name | text not null unique | |
+| sort_order | int default 0 | Dropdown ordering |
+| is_active | boolean | |
+
+#### `bill_types`
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| category_id | uuid not null | FK → `bill_categories` |
+| name | text not null | unique per `(category_id, lower(name))` |
+| requires_site | boolean not null default false | PRD "Requires Site Selection?" |
+| grow_smart_requirement | gs_requirement not null default `optional` | PRD "Requires Grow Smart Unique No.?" |
+| party_kind | party_kind not null default `none` | Drives the "Submitted By / Party" dropdown |
+| default_settlement_mode | settlement_mode null | Pre-fills the form (e.g. Contractor Credit Bill → `credit_pay_later`) |
+| is_attendance | boolean not null default false | System flag: marks the "Monthly Helper/Labor Attendance Sheet" type. Exactly one active row may be `true` (partial unique index) |
+| is_active | boolean | |
+
+#### `staff` — Engineers & Staff master
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| employee_id | text not null unique | |
+| name | text not null | |
+| role | staff_role not null | |
+| phone | text | check: 10-digit Indian mobile (`^[6-9][0-9]{9}$`) |
+| is_active | boolean | |
+
+#### `sites` — Sites / Projects master
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| name | text not null unique | |
+| client_name | text not null | |
+| location | text | |
+| project_engineer_id | uuid null | FK → `staff` (UI restricts to role `project_engineer`) |
+| status | site_status not null default `active` | |
+| is_active | boolean | |
+
+#### `contractors` — Contractors / Vendors master
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| name | text not null unique | Company name |
+| contact_person | text | |
+| phone | text | same phone check |
+| gstin | text null | check: 15-char GSTIN pattern `^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$` |
+| credit_terms_days | int null | e.g. 30 → displayed "Net 30 Days" |
+| is_active | boolean | |
+
+#### `drivers` — Drivers master
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| name | text not null | |
+| phone | text | |
+| vehicle_number | text | stored upper-case, e.g. `TS09AB1234` |
+| settlement_type | driver_settlement_type not null | |
+| rate_amount | numeric(12,2) null | Rate per trip/day/month |
+| is_active | boolean | |
+
+#### `attachments` — compressed file metadata (PRD §3.G)
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| bucket | text not null default `'bill-attachments'` | |
+| storage_path | text not null unique | `{yyyy}/{mm}/{uuid}.jpg` or `.pdf` |
+| mime_type | text not null | check in (`image/jpeg`, `image/png`, `image/webp`, `application/pdf`) |
+| original_filename | text | |
+| original_size_kb | numeric(10,1) not null | Size before compression |
+| compressed_size_kb | numeric(10,1) not null | check `<= 1024` (mirrors the bucket cap) |
+| was_compressed | boolean not null | false for PDFs |
+| created_at / created_by | | |
+
+Storage saved = `original_size_kb − compressed_size_kb`, summed in a view for the dashboard.
+
+#### `bills` — the inward register (core table)
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| inward_no | text not null unique | `SC-INW-2026-0001`, set by trigger (§1.5) — never typed by the user |
+| inward_at | timestamptz not null default now() | |
+| bill_type_id | uuid not null | FK → `bill_types` |
+| applicable_to | applicable_to not null | |
+| site_id | uuid null | FK → `sites`. Check: `site_id is not null` ⇔ `applicable_to = 'site'` |
+| staff_id | uuid null | FK → `staff` |
+| contractor_id | uuid null | FK → `contractors` |
+| driver_id | uuid null | FK → `drivers` |
+| party_name | text null | Free text for utility providers (e.g. "TSSPDCL") |
+| grow_smart_no | text null | Stored trimmed + upper-case |
+| is_split | boolean not null default false | "Multi-bill split" — allows the same Grow Smart number on several bills |
+| bill_no | text | Physical bill / invoice number |
+| bill_date | date not null | check `<= current_date` |
+| amount | numeric(12,2) not null | check `> 0` |
+| settlement_mode | settlement_mode not null | |
+| status | bill_status not null default `inwarded` | |
+| matched_at / matched_by | timestamptz / uuid | Set by trigger when status → `matched_grow_smart` |
+| approved_at / approved_by | timestamptz / uuid | Set by trigger when status → `approved_for_payment` |
+| settled_on | date null | |
+| payment_reference | text null | |
+| settlement_id | uuid null | FK → `settlements` (when settled via the ledger) |
+| attachment_id | uuid null | FK → `attachments`, unique |
+| remarks | text | check `length <= 500` |
+| audit columns | | |
+
+Table-level checks:
+- `num_nonnulls(staff_id, contractor_id, driver_id) <= 1` — at most one party.
+- `status = 'settled'` ⇒ `settled_on` and `payment_reference` are not null.
+
+Indexes: `(inward_at desc)`, `(site_id)`, `(bill_type_id)`, `(status)`, `(contractor_id) where contractor_id is not null`, `(driver_id) where driver_id is not null`, `(upper(grow_smart_no))`.
+
+**Grow Smart duplicate rule:** partial unique index on `upper(grow_smart_no) where grow_smart_no is not null and is_split = false`. Only one bill can carry a Grow Smart number unless it is marked as a split. The form also checks before saving and shows a warning naming the existing inward number, with a "Mark as multi-bill split" option.
+
+#### `bill_status_history` — workflow audit trail
+| Column | Type | Notes |
+|---|---|---|
+| id | bigint identity PK | |
+| bill_id | uuid not null | FK → `bills` on delete cascade |
+| from_status / to_status | bill_status | |
+| changed_by | uuid | |
+| changed_at | timestamptz default now() | |
+| note | text | |
+
+Written only by trigger. Read-only for everyone.
+
+#### `settlements` — one payment covering one or more bills (PRD §3.E)
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| contractor_id | uuid null | FK → `contractors` |
+| driver_id | uuid null | FK → `drivers` |
+| paid_on | date not null | |
+| payment_reference | text not null | UTR / cheque no. |
+| total_amount | numeric(12,2) not null | Sum of the linked bills, set by the RPC |
+| notes | text | |
+| audit columns | | |
+
+Check: exactly one of `contractor_id`, `driver_id` is set (`num_nonnulls(...) = 1`).
+
+#### `attendance_sheets` — monthly labor sheet details (PRD §3.D)
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| site_id | uuid not null | FK → `sites` |
+| period_month | date not null | Always the 1st of the month (check `extract(day from period_month) = 1`) |
+| project_engineer_id | uuid null | FK → `staff`; copied from the site when saved, so history survives engineer changes |
+| helpers_count | int not null | check `> 0` |
+| man_days | numeric(6,1) not null | check `> 0` |
+| bill_id | uuid not null unique | FK → `bills` (bill type = the `is_attendance` type) |
+| audit columns | | |
+
+Unique `(site_id, period_month)`.
+
+**Design choice:** a received attendance sheet is also a row in `bills`. Its amount, attachment, Grow Smart number and settlement status live on the bill. Dashboard totals, the register and exports therefore include labor automatically, with one source of truth for money. "Pending" sheets have no row: they are active sites with no sheet for the month (computed by `attendance_tracker`, §1.6).
+
+#### `inward_counters` — per-year sequence for inward numbers
+| Column | Type | Notes |
+|---|---|---|
+| year | int PK | |
+| last_no | int not null default 0 | |
+
+### 1.4 Relationships
+
+```
+bill_categories 1──* bill_types 1──* bills
+sites 1──* bills          sites *──1 staff (project_engineer)
+staff 1──* bills          contractors 1──* bills         drivers 1──* bills
+attachments 1──1 bills    settlements 1──* bills
+bills 1──0..1 attendance_sheets     sites 1──* attendance_sheets
+bills 1──* bill_status_history      auth.users 1──1 profiles
+```
+
+### 1.5 Triggers & database functions
+
+| Name | When | Purpose |
+|---|---|---|
+| `handle_new_user()` | after insert on `auth.users` | Creates the `profiles` row (role `clerk`) |
+| `set_audit_fields()` | before insert/update on transactional tables | Fills `created_by/updated_by/updated_at` from `auth.uid()` |
+| `assign_inward_no()` | before insert on `bills` | `update inward_counters … set last_no = last_no + 1 returning last_no` (row lock → no duplicates under concurrent saves). Year comes from `inward_at` in `Asia/Kolkata`. Format: `SC-INW-{yyyy}-{0000}` |
+| `validate_bill()` | before insert/update on `bills` | Uses the bill type to enforce: site required when `requires_site`; Grow Smart no. required when `mandatory`; the party column matches `party_kind`; the referenced site/party is active (on insert); normalises `grow_smart_no` to upper-case |
+| `enforce_status_transition()` | before update on `bills` | Allowed moves: `inwarded ↔ matched_grow_smart` (clerk or admin); `matched_grow_smart → approved_for_payment` (admin); `approved_for_payment → settled` (admin); admin may step one status back. A clerk cannot change any field on a bill in `approved_for_payment` or `settled`. Stamps `matched_*`, `approved_*` |
+| `log_status_change()` | after update of `status` on `bills` | Inserts into `bill_status_history` |
+| `settle_bills(bill_ids uuid[], paid_on date, reference text, notes text)` | RPC, `security invoker` | Admin only. In one transaction it checks that all bills belong to the same contractor/driver and are not yet settled, inserts a `settlements` row, and sets `status='settled'`, `settled_on`, `payment_reference`, `settlement_id` on each bill. Returns the settlement id |
+| `grow_smart_lookup(q text)` | RPC | Returns matching bills (inward no., inward date, amount, status, site, type) for the lookup bar |
+| `attendance_tracker(p_month date)` | RPC | Active sites × month, left-joined to `attendance_sheets`/`bills` → site, project engineer, `received` boolean, helpers, man-days, amount, bill status |
+
+### 1.6 Views (all `with (security_invoker = true)` so RLS still applies)
+
+| View | Feeds | Content |
+|---|---|---|
+| `v_bill_register` | Inward Register, exports | `bills` joined with type, category, site, party display name (staff/contractor/driver/party_name), attachment path |
+| `v_site_summary` | Site Tracker, dashboard table | Per site: bill count, total ₹, breakdown by bill type |
+| `v_party_ledger` | Credit Ledger, dashboard KPI | Per contractor/driver: bill count, total billed, total paid (settled), outstanding = billed − paid |
+| `v_storage_stats` | Dashboard storage card | Total original KB, total compressed KB, KB saved, % saved, file count |
+
+Dashboard KPIs for a date range are plain filtered aggregates over `v_bill_register`. No extra tables.
+
+### 1.7 Row Level Security
+
+RLS is enabled on **every** table. Helper functions (`security definer`, `stable`, `search_path` pinned):
+- `is_active_user()` — a profile exists for `auth.uid()` and `is_active`.
+- `is_admin()` — active user with role `admin`.
+
+| Table | SELECT | INSERT | UPDATE | DELETE |
+|---|---|---|---|---|
+| profiles | own row; admin all | — (trigger) | admin | — |
+| bill_categories, staff, sites, contractors, drivers | active user | admin | admin | none (deactivate instead) |
+| bill_types | active user | admin; clerk (quick-add, see Open Questions) | admin | none |
+| bills | active user | active user | active user (transition trigger limits clerks) | clerk: only `inwarded`/`matched_grow_smart`; admin: any non-settled. Settled bills are never deleted |
+| attachments | active user | active user | none | admin, or the uploader while no bill references it (orphan cleanup) |
+| attendance_sheets | active user | active user | active user while the linked bill is not settled | follows its bill (cascade) |
+| settlements | active user | via `settle_bills()` (admin) | admin | none |
+| bill_status_history | active user | trigger only | none | none |
+| inward_counters | none (trigger only) | — | — | — |
+
+The Next.js app also hides admin-only screens and buttons for clerks, but **RLS is the real enforcement**.
+
+### 1.8 Storage bucket `bill-attachments`
+
+| Setting | Value |
+|---|---|
+| Public | **No (private)**. Files are viewed via signed URLs (expiry 1 h) |
+| `file_size_limit` | `1048576` bytes (1 MB) |
+| `allowed_mime_types` | `image/jpeg`, `image/png`, `image/webp`, `application/pdf` |
+| Path convention | `{yyyy}/{mm}/{uuid}.{jpg\|pdf}`; the filename is generated, never the user's name |
+
+Policies on `storage.objects` (all scoped to `bucket_id = 'bill-attachments'`):
+- **select**: `is_active_user()`
+- **insert**: `is_active_user()`
+- **update**: nobody (files are immutable; replacing = upload new + relink)
+- **delete**: `is_admin()`, or the uploader (`owner = auth.uid()`) while unlinked
+
+The bucket and its policies are created in a migration, so the settings are kept in version control.
+
+### 1.9 Compression pipeline & metadata (PRD §3.G, CLAUDE.md)
+
+`lib/compressFile.ts` is the **only** path to Storage:
+
+1. **Image** (jpeg/png/webp) → `browser-image-compression` with `{ maxSizeMB: 0.25, maxWidthOrHeight: 1600, fileType: 'image/jpeg', initialQuality: 0.75, useWebWorker: true }`. Returns `{ file, originalKB, compressedKB, savedPct, wasCompressed: true }`.
+2. **PDF** → passed through unchanged; if > 1 MB, return an error that the UI shows inline ("Upload a lighter PDF or take a photo instead").
+3. **Anything else** → rejected before upload.
+4. The UI shows the badge `Compressed: 4.2 MB → 185 KB (95% saved)`, a thumbnail and a click-to-zoom dialog **before** saving.
+5. On save: upload object → insert `attachments` row (with `original_size_kb`, `compressed_size_kb`) → insert bill with `attachment_id`. If the bill insert fails, the client deletes the uploaded object and the `attachments` row.
+
+Since the client always produces JPEG, PNG/WebP never reach Storage in practice. They stay in the bucket allow-list only because the PRD lists them.
+
+### 1.10 Seed data (PRD §5) — `supabase/seed.sql`
+
+- 4 bill categories, 11 bill types (with `requires_site`, `grow_smart_requirement`, `party_kind`, `default_settlement_mode` set sensibly; e.g. Petrol → site required, GS mandatory, party staff).
+- 3 active sites: Gachibowli Tech Park HVAC, Jubilee Hills Commercial Tower, Secunderabad Hospital Chiller Site.
+- 4 engineers (2 project, 2 site) + 1 office staff; 3 contractors (copper pipes, ducting, refrigerant gas); 2 drivers.
+- 18 bills across office utilities, site petrol/purchases with GS numbers (`GS-2026-8841` …), contractor credit and driver bills, in mixed statuses, including 1 settlement covering 2 contractor bills.
+- 1 received attendance sheet (bill + `attendance_sheets` row) for one site for the current month; the other sites appear as pending.
+- Seed bills have no attachments (no fake files in Storage).
+- 2 login users (1 admin, 1 clerk), created through Supabase Auth with credentials from local env, never committed.
+
+---
+
+## Part 2 — Build Plan
+
+Each phase ends with `npx tsc --noEmit` and `npm run build` passing with zero errors (CLAUDE.md), and a manual check of the "Done when" items.
+
+### Phase 0 — Repository hygiene ✅ (local part done 05/12/2026)
+- ✅ The project now has its own repository (`git init -b main`) with a `.gitignore`. `git status` inside the project shows only project files.
+- ⏳ Recommended: delete the stray, empty repository at `C:\Users\yerra\.git` (no commits, no remote).
+- ⏳ Connect GitHub: add the private repository as `origin`, make the first commit, and `git push -u origin main`.
+
+### Phase 1 — Scaffold
+- `create-next-app` (App Router, TypeScript, Tailwind, ESLint, `src/` off, `@/*` alias).
+- `shadcn init`, add components: button, input, select, combobox/command, dialog, sheet, table, card, badge, form, calendar, popover, tabs, checkbox, sonner (toasts), dropdown-menu, skeleton.
+- Dependencies: `@supabase/supabase-js`, `@supabase/ssr`, `browser-image-compression`, `react-hook-form`, `zod`, `@hookform/resolvers`, `@tanstack/react-table`, `recharts`, `date-fns`, `exceljs` (for .xlsx; avoids the outdated `xlsx` npm package).
+- **Done when:** blank app builds and runs.
+
+### Phase 2 — Supabase setup
+- Create the Supabase project; `supabase init`; local dev via `supabase start` (Docker) or a hosted dev project.
+- `.env.local`: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (no service-role key in the browser).
+- Migrations under `supabase/migrations/`, in order:
+  1. `0001_enums_and_masters.sql` — enums, profiles, categories, types, staff, sites, contractors, drivers
+  2. `0002_bills_and_attachments.sql` — attachments, settlements, bills, history, attendance_sheets, counters, indexes
+  3. `0003_functions_triggers.sql` — every trigger/RPC in §1.5
+  4. `0004_views.sql` — §1.6
+  5. `0005_rls.sql` — helpers + policies in §1.7
+  6. `0006_storage.sql` — bucket + storage policies in §1.8
+- `seed.sql` per §1.10.
+- Generate types: `supabase gen types typescript > lib/database.types.ts`.
+- **Done when:** `supabase db reset` applies cleanly; SQL tests show a clerk session cannot approve, settle, delete settled bills or edit masters; the inward number increments correctly; a duplicate GS number without `is_split` is rejected.
+
+### Phase 3 — Core library
+- `lib/supabase/client.ts`, `lib/supabase/server.ts`, `middleware.ts` (session refresh + redirect to `/login`).
+- `lib/format.ts` — `formatINR()`, `formatDate()` (DD/MM/YYYY), `formatKB()`.
+- `lib/compressFile.ts` — per §1.9.
+- `lib/uploadAttachment.ts` — compress → upload → insert `attachments` row → return id; cleanup helper.
+- `components/attachment-input.tsx` — file picker, compression badge, thumbnail, zoom dialog, PDF warning. Used by both upload screens.
+- **Done when:** a test page compresses a 4 MB phone photo to ≤ 250 KB with a legible preview.
+
+### Phase 4 — Auth & app shell
+- `/login` (email + password via Supabase Auth); sign-out.
+- Layout: branded header "Sri Comforts Air Products & Services — Bill Inward Portal", sidebar (Dashboard, Inward Register, + New Bill Inward, Site Tracker, Labor Attendance, Credit Ledger, Master Data), user name + role badge.
+- Role context from `profiles`; Master Data hidden for clerks; collapsible sidebar on mobile.
+- **Done when:** both seed users log in; clerk does not see admin-only items.
+
+### Phase 5 — Master Data (`/masters`)
+- Tabs: Bill Types (grouped by category, with the three toggles + "+ Add New Bill Type"), Sites, Staff, Contractors, Drivers, Users (admin assigns roles).
+- Each tab: searchable table, Add/Edit dialog (zod validation), Activate/Deactivate toggle, toast on save.
+- **Done when:** every master can be added, edited, searched, deactivated; deactivated items disappear from form dropdowns but still show on old bills.
+
+### Phase 6 — New Bill Inward (`/inward/new`) and Edit (`/inward/[id]`)
+- Single-screen, keyboard-friendly form (logical tab order, Enter-to-advance in comboboxes, `Ctrl+S` to save).
+- Bill type → controls site requirement, GS requirement, party dropdown, default settlement mode.
+- Debounced GS duplicate check showing the existing inward no. + "Mark as multi-bill split".
+- Attachment via `attachment-input`; remarks; status control limited by role.
+- On save: toast showing the new `SC-INW-…` number; "Save & New" keeps the date/site for the next entry.
+- **Done when:** all bill-type rules validate both client-side and in the DB; edit respects status locks.
+
+### Phase 7 — Inward Register (`/inward`)
+- Server-paginated table over `v_bill_register`; filters: date range, site, bill type, party, status, GS number; filters kept in the URL.
+- Row actions: view/edit, view attachment (signed URL), status change, delete (when allowed).
+- Export filtered rows to `.xlsx` and `.csv` (₹ and DD/MM/YYYY formatting in the file).
+- **Done when:** filters combine correctly; export matches the on-screen rows.
+
+### Phase 8 — Site Tracker (`/sites`)
+- Site picker → total bills, total ₹, breakdown by bill type, recent bills list.
+- Grow Smart lookup bar (`grow_smart_lookup` RPC): "Arrived ✓ on DD/MM/YYYY, ₹ amount, status" or "Not inwarded yet".
+- **Done when:** lookup handles found / not found / split (multiple results).
+
+### Phase 9 — Labor Attendance (`/attendance`)
+- Month picker (default current month) → grid from `attendance_tracker`: site, project engineer, Pending/Received badge, helpers, man-days, ₹, settlement status.
+- "Record sheet" on a pending row opens a dialog: helpers, man-days, amount, scan upload, optional GS no. It creates the bill and the attendance row in one RPC call.
+- **Done when:** recording a sheet flips the row to Received and it appears in the register and dashboard.
+
+### Phase 10 — Credit Ledger (`/ledger`)
+- Table from `v_party_ledger` (contractors and drivers tabs): bill count, billed, paid, outstanding.
+- Expand a party → list of unpaid bills with checkboxes and a running selected total → "Mark as Settled" dialog (paid on, reference, notes) → `settle_bills` RPC. Admin only.
+- Settlement history per party.
+- **Done when:** outstanding updates immediately; a clerk sees the ledger read-only.
+
+### Phase 11 — Dashboard (`/`)
+- Period selector (this month default).
+- KPI cards: Total Bills (count + ₹), Pending GS Verification (count + ₹), Unsettled Contractor & Driver Dues (₹), Pending Attendance Sheets (sites), Storage Used / Saved.
+- Charts: spending by bill type (bar/donut, Recharts); site-wise summary table.
+- Mobile-responsive (cards stack; tables scroll).
+- **Done when:** every figure matches a manual query on seed data.
+
+### Phase 12 — Hardening & handover
+- Test the whole flow with a clerk account and an admin account (RLS checks from Phase 2 repeated through the UI).
+- Empty states, loading skeletons, error toasts; no dead or placeholder buttons (CLAUDE.md).
+- Confirm in the Supabase dashboard that the bucket shows the 1 MB limit and MIME list.
+- README: setup, env vars, migrations, seeding, creating users.
+- Final `npm run build`.
+
+### Target folder structure
+```
+app/
+  (auth)/login/
+  (portal)/layout.tsx          sidebar + header
+  (portal)/page.tsx            dashboard
+  (portal)/inward/             register, new, [id]
+  (portal)/sites/  attendance/  ledger/  masters/
+components/
+  ui/                          shadcn
+  attachment-input.tsx  data-table.tsx  kpi-card.tsx  ...
+lib/
+  supabase/  compressFile.ts  uploadAttachment.ts  format.ts  export.ts  database.types.ts
+supabase/
+  migrations/  seed.sql  tests/
+middleware.ts
+```
+
+---
+
+## Decisions (all confirmed by the owner on 05/12/2026)
+
+1. **Utility providers** (water board, electricity, milk vendor) are stored as **free-text `party_name`**, not as a sixth master table. A master can be added later if utility-wise reports are needed.
+2. **Quick-add bill type from the inward form:** **clerks may add a new bill type**; admins can edit or deactivate it later.
+3. **Partial payments** to contractors/drivers are **not supported**: a bill is either unsettled or fully settled.
+4. **Who settles bills** in the Credit Ledger: **admin only**, matching "Approvals" being admin in PRD §4.
+5. ~~Inward number reset~~ — **Decided (05/12/2026):** follows the regular calendar year, January–December. Numbering restarts at 0001 on 1 January (SC-INW-2026-0001, SC-INW-2027-0001). The year comes from `inward_at` in `Asia/Kolkata`.
+6. **One attachment per bill**, as the PRD describes. A multi-page bill is uploaded as one photo or one PDF.
+
+## Branding
+
+- Logo source: `brand/sricomforts-logo.png` (1600×640, light-grey background, includes the tagline "calm. cool. comfortable…"). In Phase 1 it moves to `public/brand/`. For the header, prepare a cropped version with the background removed. Keep the full logo on the login page.
+- Palette sampled from the logo, used as Tailwind/shadcn theme tokens:
+
+| Token | Approx. hex | Use |
+|---|---|---|
+| `brand-navy` | `#2E55A4` | Sidebar active item, headings |
+| `brand-blue` (primary) | `#0A7DC2` | Primary buttons, links, focus rings |
+| `brand-cyan` | `#3CC6E8` | Accents, chart highlight, compression badge |
+| background | `#F6F7F7` | App background (matches the logo background) |
+
+- Header text: "Sri Comforts Air Products & Services — Bill Inward Portal", next to the logo mark.
