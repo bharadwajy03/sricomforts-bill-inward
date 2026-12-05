@@ -432,11 +432,18 @@ Each phase ends with `npx tsc --noEmit` and `npm run build` passing with zero er
 ### Phase 9 — Labor Attendance — ❌ dropped (owner decision 05/12/2026, decision 11)
 - No attendance page. The sheet is inwarded on New Bill Inward with the bill type **Labour Attendance** and shows up in the register, exports and dashboard like every other bill.
 
-### Phase 10 — Credit Ledger (`/ledger`)
-- Table from `v_party_ledger` (contractors and drivers tabs): bill count, billed, paid, outstanding.
-- Expand a party → list of unpaid bills with checkboxes and a running selected total → "Mark as Settled" dialog (paid on, reference, notes) → `settle_bills` RPC. Admin only.
-- Settlement history per party.
-- **Done when:** outstanding updates immediately; a clerk sees the ledger read-only.
+### Phase 10 — Credit Ledger (`/ledger`) ✅ (done 05/12/2026)
+- **Summary cards:** owed to contractors, owed to drivers, oldest unpaid bill (date and age).
+- **Party list:** Contractors / Drivers tabs and a name search. Each row shows billed, paid (2xl screens), outstanding, number of unpaid bills, the oldest unpaid date, and a red "N days · terms T" badge when a contractor's oldest bill is past their credit terms. Biggest dues come first. The chosen party is kept in the URL (`?party=contractor:<id>`).
+- **Party panel:** billed / paid / outstanding, a link to all their bills in the Inward Register, and the unpaid bills (oldest first, with status and age).
+- **Settling (admin only):** tick bills (or select all) and see a running total. "Mark as settled" asks for the payment date (DD/MM/YYYY, not in the future), the reference (UTR, cheque or voucher) and optional notes, then calls `settle_bills`. It warns when some ticked bills are not yet approved.
+- **Payment history:** each settlement shows the date, reference, amount, its inward numbers (links), notes and who recorded it. Bills settled directly on the bill form are listed too.
+- **Undo settlement (admin, migration `…013`):** `undo_settlement(id)` returns the bills to Approved for Payment (the workflow trigger clears the paid date, reference and link). The settlement row stays, marked "Undone by … on …" (`settlements.reversed_at/by`).
+- **Clerks** see everything read-only: no checkboxes, no settle or undo.
+- **Tests:**
+  - pgTAP: undo works, clerks are refused, undo twice is refused, history is kept.
+  - Unit tests: `ledger.test.ts`.
+  - Playwright (`ledger.spec.ts`): select → settle → outstanding drops → undo; validation; the clerk's read-only view.
 
 ### Phase 11 — Dashboard (`/`)
 - Period selector (this month default).

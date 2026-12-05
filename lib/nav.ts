@@ -16,7 +16,7 @@ export const NAV_ITEMS: NavItem[] = [
   { key: "dashboard", label: "Dashboard", href: "/", ready: true },
   { key: "register", label: "Inward Register", href: "/inward", ready: true },
   { key: "new", label: "+ New Bill Inward", href: "/inward/new", ready: true },
-  { key: "ledger", label: "Credit Ledger", href: "/ledger", ready: false },
+  { key: "ledger", label: "Credit Ledger", href: "/ledger", ready: true },
   { key: "masters", label: "Master Data", href: "/masters", ready: true },
 ];
 

@@ -229,14 +229,14 @@ isOneToOne: false
                   ]
                 },"settlements": {
                   Row: {
-                    "contractor_id": string | null,"created_at": string,"created_by": string | null,"driver_id": string | null,"id": string,"notes": string | null,"paid_on": string,"payment_reference": string,"updated_at": string,"updated_by": string | null
+                    "contractor_id": string | null,"created_at": string,"created_by": string | null,"driver_id": string | null,"id": string,"notes": string | null,"paid_on": string,"payment_reference": string,"reversed_at": string | null,"reversed_by": string | null,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "contractor_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"driver_id"?: string | null,"id"?: string,"notes"?: string | null,"paid_on": string,"payment_reference": string,"updated_at"?: string,"updated_by"?: string | null
+                    "contractor_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"driver_id"?: string | null,"id"?: string,"notes"?: string | null,"paid_on": string,"payment_reference": string,"reversed_at"?: string | null,"reversed_by"?: string | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "contractor_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"driver_id"?: string | null,"id"?: string,"notes"?: string | null,"paid_on"?: string,"payment_reference"?: string,"updated_at"?: string,"updated_by"?: string | null
+                    "contractor_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"driver_id"?: string | null,"id"?: string,"notes"?: string | null,"paid_on"?: string,"payment_reference"?: string,"reversed_at"?: string | null,"reversed_by"?: string | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -374,7 +374,7 @@ isOneToOne: false
                   ]
                 },"v_settlements": {
                   Row: {
-                    "bill_count": number | null,"created_at": string,"created_by": string | null,"id": string,"notes": string | null,"paid_on": string,"party_id": string | null,"party_kind": Database["public"]['Enums']["party_kind"] | null,"party_name": string | null,"payment_reference": string,"total_amount": number | null
+                    "bill_count": number | null,"created_at": string,"created_by": string | null,"id": string,"notes": string | null,"paid_on": string,"party_id": string | null,"party_kind": Database["public"]['Enums']["party_kind"] | null,"party_name": string | null,"payment_reference": string,"reversed_at": string | null,"reversed_by": string | null,"total_amount": number | null
                   }
                   ComputedFields: never
                   Relationships: [
@@ -467,6 +467,9 @@ isOneToOne: false
                            },
 "settle_bills":
 { Args: { "p_bill_ids": (string)[],"p_notes"?: string,"p_paid_on": string,"p_reference": string }; Returns: string
+                           },
+"undo_settlement":
+{ Args: { "p_settlement_id": string }; Returns: number
                            },
 "user_display_names":
 { Args: { "p_ids": (string)[] }; Returns: {

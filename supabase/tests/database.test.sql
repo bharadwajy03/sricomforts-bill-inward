@@ -7,7 +7,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(47);
+select plan(52);
 
 -- ---------------------------------------------------------------------------
 -- Test users (profile rows are created by the on_auth_user_created trigger)
@@ -159,6 +159,10 @@ select throws_ok($$
 $$, '42501', 'Only an admin can settle bills.', 'Clerk cannot settle bills');
 
 select throws_ok($$
+  select public.undo_settlement('77777777-0000-4000-8000-000000000001')
+$$, '42501', 'Only an admin can undo a settlement.', 'Clerk cannot undo a settlement');
+
+select throws_ok($$
   select public.admin_create_user('sneaky', 'Sneaky Admin', 'admin', 'Password2026x')
 $$, '42501', 'Only an admin can add users.', 'Clerk cannot create logins');
 
@@ -224,6 +228,26 @@ $$, 'P0001', 'All selected bills must belong to one contractor or one driver.', 
 select throws_ok($$
   select public.settle_bills(array['88888888-0000-4000-8000-000000000006'::uuid], current_date, 'UTR-AGAIN')
 $$, 'P0001', 'Some selected bills are already settled.', 'Cannot settle a bill twice');
+
+select is(
+  (select public.undo_settlement(id) from public.settlements where payment_reference = 'NEFT-UTR-TEST-1'),
+  1,
+  'Admin can undo a settlement (one bill reopened)'
+);
+select is(
+  (select status::text || ':' || coalesce(settled_on::text, '-') || ':' || coalesce(settlement_id::text, '-')
+     from public.bills where id = '88888888-0000-4000-8000-000000000006'),
+  'approved_for_payment:-:-',
+  'Undone bill is back to Approved for Payment with the payment details cleared'
+);
+select is(
+  (select row(bill_count, total_amount, reversed_at is not null)::text from public.v_settlements where payment_reference = 'NEFT-UTR-TEST-1'),
+  '(0,0,t)',
+  'The undone settlement stays in the history, marked reversed'
+);
+select throws_ok($$
+  select public.undo_settlement(id) from public.settlements where payment_reference = 'NEFT-UTR-TEST-1'
+$$, 'P0001', 'This settlement has already been undone.', 'A settlement cannot be undone twice');
 
 select lives_ok($$
   select public.admin_create_user('  Pgtap.User ', 'PgTAP User', 'clerk', 'Password2026x')
