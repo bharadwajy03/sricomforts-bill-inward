@@ -408,6 +408,9 @@ isOneToOne: false
 "check_portal_password":
 { Args: { "p_password": string }; Returns: undefined
                            },
+"dashboard_summary":
+{ Args: { "p_from"?: string,"p_to"?: string }; Returns: Json
+                           },
 "is_active_user":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },

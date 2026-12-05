@@ -445,12 +445,23 @@ Each phase ends with `npx tsc --noEmit` and `npm run build` passing with zero er
   - Unit tests: `ledger.test.ts`.
   - Playwright (`ledger.spec.ts`): select → settle → outstanding drops → undo; validation; the clerk's read-only view.
 
-### Phase 11 — Dashboard (`/`)
-- Period selector (this month default).
-- KPI cards: Total Bills (count + ₹), Pending GS Verification (count + ₹), Unsettled Contractor & Driver Dues (₹), Storage Used / Saved.
-- Charts: spending by bill type (bar/donut, Recharts); site-wise summary table.
-- Mobile-responsive (cards stack; tables scroll).
-- **Done when:** every figure matches a manual query on seed data.
+### Phase 11 — Dashboard (`/`) ✅ (done 05/12/2026)
+- **One database call:** `dashboard_summary(p_from, p_to)` (migration `…014`, security invoker, built on `search_bills`) returns every figure as JSON, so the dashboard and the register can never disagree.
+- **Period picker** (kept in the URL as `?period=`): Today, Last 7 days, This month (default), Last month, This year, All time. India dates.
+- **Headline cards:**
+  - Bills inwarded in the period (₹ and count; opens the register for the period).
+  - Waiting for Grow Smart match (inwarded bills, any date).
+  - Unsettled contractor & driver dues (opens the Credit Ledger).
+  - Attachment storage: stored size and the amount saved by compression.
+- **Spending by bill type:** ranked horizontal bars in one colour, largest first, the amount at each bar's end, and a hover/focus tooltip with the bill count and share. More than 11 types fold into "Other". Each bar opens the register filtered to that type and period.
+- **Bills by workflow stage:** a thin segmented bar (one blue ramp, light → dark, because the stages are ordered) above a list of count and ₹ per stage. Each row opens the register filtered to that stage. The footnote counts bills awaiting approval and approved-but-unpaid bills across all dates.
+- **Site-wise expense summary:** a table of bills, total, not yet settled and last bill per site, with Main Office included and a total row.
+- **No chart library.** Everything is plain HTML and CSS rendered on the server, so Recharts was removed. Cards stack on phones and the table scrolls sideways.
+- **Tests:**
+  - pgTAP: the totals equal the register, the breakdowns add up, the dues equal the ledger, an empty period shows 0, and a deactivated user sees an empty dashboard.
+  - Unit tests: `dashboard-period.test.ts`.
+  - Playwright (`dashboard.spec.ts`): the period switch, a known bill type's bar equals the filtered register, and the site total equals the headline figure.
+- ~~"Pending Attendance Sheets" card~~: dropped with decision 11.
 
 ### Phase 12 — Hardening & handover
 - Test the whole flow with a clerk account and an admin account (RLS checks from Phase 2 repeated through the UI).

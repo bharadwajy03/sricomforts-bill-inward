@@ -7,7 +7,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(52);
+select plan(58);
 
 -- ---------------------------------------------------------------------------
 -- Test users (profile rows are created by the on_auth_user_created trigger)
@@ -281,12 +281,43 @@ select is(
   'Register totals match the filtered bills'
 );
 
+-- Dashboard: every figure agrees with its source
+select is(
+  (select row((d->>'bill_count')::bigint, (d->>'total_amount')::numeric)::text from public.dashboard_summary() d),
+  (select row(bill_count, total_amount)::text from public.search_bills_totals()),
+  'Dashboard total equals the register total'
+);
+select is(
+  (select (select sum((t->>'total_amount')::numeric) from jsonb_array_elements(d->'by_type') t)
+        = (select sum((t->>'total_amount')::numeric) from jsonb_array_elements(d->'by_site') t)
+      and (select sum((t->>'total_amount')::numeric) from jsonb_array_elements(d->'by_site') t) = (d->>'total_amount')::numeric
+     from public.dashboard_summary() d),
+  true,
+  'Bill-type and site breakdowns add up to the total'
+);
+select is(
+  (select ((d->'dues'->>'contractors')::numeric + (d->'dues'->>'drivers')::numeric) from public.dashboard_summary() d),
+  (select sum(outstanding) from public.v_party_ledger),
+  'Dashboard dues equal the Credit Ledger outstanding'
+);
+select is(
+  (select (d->'pending_gs'->>'bill_count')::bigint from public.dashboard_summary() d),
+  (select count(*) from public.bills where status = 'inwarded'),
+  'Waiting for Grow Smart match counts inwarded bills'
+);
+select is(
+  (select (d->>'bill_count')::bigint from public.dashboard_summary(current_date + 1, current_date + 1) d),
+  0::bigint,
+  'A period with no bills shows zero'
+);
+
 -- ===========================================================================
 -- Deactivated user and anonymous visitor
 -- ===========================================================================
 set local request.jwt.claims = '{"sub":"aaaaaaaa-0000-4000-8000-000000000003","role":"authenticated"}';
 select is((select count(*) from public.bills), 0::bigint, 'Deactivated user sees no bills');
 select is((select count(*) from public.search_bills()), 0::bigint, 'Deactivated user finds nothing in the register');
+select is((select (d->>'bill_count')::int from public.dashboard_summary() d), 0, 'Deactivated user sees an empty dashboard');
 
 reset role;
 set local role anon;
