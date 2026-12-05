@@ -3,7 +3,9 @@ import { Suspense } from "react";
 import { ArrowRight } from "lucide-react";
 import { BillTypeBars, StageBreakdown } from "@/components/dashboard/charts";
 import { SiteSummaryTable } from "@/components/dashboard/site-summary";
+import { UnusedFilesNotice } from "@/components/dashboard/unused-files-notice";
 import { Skeleton } from "@/components/ui/skeleton";
+import { findUnusedAttachments, summarize } from "@/lib/attachments/cleanup";
 import { getCurrentUser } from "@/lib/auth/session";
 import { toQueryString } from "@/lib/bills/register";
 import { PERIODS, resolvePeriod, type DashboardSummary, type Period } from "@/lib/dashboard/period";
@@ -27,7 +29,11 @@ async function Dashboard({ searchParams }: { searchParams: PageProps<"/">["searc
   const user = await getCurrentUser();
   const period = resolvePeriod(params.period);
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("dashboard_summary", { p_from: period.from ?? undefined, p_to: period.to ?? undefined });
+  const [{ data, error }, unused] = await Promise.all([
+    supabase.rpc("dashboard_summary", { p_from: period.from ?? undefined, p_to: period.to ?? undefined }),
+    // Admins only: files from abandoned entries waiting to be cleaned up.
+    user.role === "admin" ? findUnusedAttachments(supabase).then(summarize, () => null) : Promise.resolve(null),
+  ]);
   if (error) throw new Error(`Could not load the dashboard: ${error.message}`);
   const s = data as unknown as DashboardSummary;
 
@@ -80,6 +86,8 @@ async function Dashboard({ searchParams }: { searchParams: PageProps<"/">["searc
           testId="kpi-storage"
         />
       </div>
+
+      {unused && unused.count > 0 && <UnusedFilesNotice count={unused.count} sizeKb={unused.sizeKb} />}
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Card title="Spending by bill type" subtitle={periodText(period)} action={<CardLink href={register()}>Open in register</CardLink>}>

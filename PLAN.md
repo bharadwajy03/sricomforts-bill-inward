@@ -463,12 +463,25 @@ Each phase ends with `npx tsc --noEmit` and `npm run build` passing with zero er
   - Playwright (`dashboard.spec.ts`): the period switch, a known bill type's bar equals the filtered register, and the site total equals the headline figure.
 - ~~"Pending Attendance Sheets" card~~: dropped with decision 11.
 
-### Phase 12 — Hardening & handover
-- Test the whole flow with a clerk account and an admin account (RLS checks from Phase 2 repeated through the UI).
-- Empty states, loading skeletons, error toasts; no dead or placeholder buttons (CLAUDE.md).
-- Confirm in the Supabase dashboard that the bucket shows the 1 MB limit and MIME list.
-- README: setup, env vars, migrations, seeding, creating users.
-- Final `npm run build`.
+### Phase 12 — Hardening & handover ✅ (done 05/12/2026)
+- **Whole flow, both roles, through the UI** (`journey.spec.ts`): the clerk inwards and matches, the admin approves and settles in the ledger, every step appears in the status history with the right person, and the clerk then sees the bill read-only.
+- **Unused attachment files** (migration `…015`):
+  - `unused_attachment_files()` is admin only and lists files older than a day that no bill uses: abandoned forms, or uploads whose record was never written.
+  - Admins see a notice on the Dashboard; **Clean up** deletes the files through the Storage API, then their records.
+  - The storage figure now counts only files in use.
+  - Tested by `tests/integration/unused-attachments.test.ts` and `dashboard.spec.ts`.
+- **Branded "Page not found"** inside the portal (deleted bill, old link) and for unknown addresses.
+- **Security headers** on every response: no framing (`X-Frame-Options`, `frame-ancestors`), `nosniff`, a strict referrer policy, Permissions-Policy and HSTS. The `X-Powered-By` header is removed.
+- **Migrations verified from scratch:** `supabase db diff` against a shadow database built only from `supabase/migrations/` is empty, so `db push` recreates exactly the tested schema. The seed loads cleanly.
+- **Bucket:** private, 1 MB, JPEG/PNG/WebP/PDF. It is defined in migration `…006`, so the hosted project gets it from `db push`.
+- **Vitest on Windows:** the config normalises the drive letter, because npm could start it as `c:` and load Vitest twice. Integration files run one at a time.
+- **README:**
+  - Local setup, tests, and production deployment (Supabase Mumbai + Vercel `bom1`).
+  - Day-to-day admin tasks, backups, troubleshooting and security notes.
+- **`npm audit`:** 6 moderate findings, all via `exceljs → archiver → glob` (glob's file-pattern option, which this app never uses with user input). The suggested `--force` fix would install an older exceljs, so it was not applied.
+- **Still open, needs the owner's accounts:**
+  - Creating the hosted Supabase project and the web hosting.
+  - Signing in once on the hosted project to confirm that the username login works there.
 
 ### Target folder structure
 ```

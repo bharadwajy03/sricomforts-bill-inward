@@ -78,3 +78,26 @@ test("the headline cards open the register and the ledger", async ({ page }) => 
   await expect(page).toHaveURL(/\/ledger$/);
   await expect(page.getByRole("heading", { name: "Credit Ledger" })).toBeVisible();
 });
+
+test("an admin cleans up attachment files that no bill uses; clerks never see the notice", async ({ page, browser }) => {
+  // A day-old attachment record that no bill points to (its file is already gone, which the clean-up tolerates).
+  const path = `2026/01/${crypto.randomUUID()}.jpg`;
+  sql(`set session_replication_role = replica;
+       insert into public.attachments (storage_path, mime_type, original_filename, original_size_kb, compressed_size_kb, was_compressed, created_at)
+       values ('${path}', 'image/jpeg', 'e2e-abandoned.jpg', 900, 180, true, now() - interval '2 days');`);
+
+  const clerkCtx = await browser.newContext();
+  const clerk = await clerkCtx.newPage();
+  await signIn(clerk, "clerk");
+  await expect(clerk.getByTestId("kpis")).toBeVisible();
+  await expect(clerk.getByTestId("unused-files")).toHaveCount(0);
+  await clerkCtx.close();
+
+  await signIn(page, "admin");
+  const notice = page.getByTestId("unused-files");
+  await expect(notice).toContainText(/unused attachment files? \(/);
+  await notice.getByRole("button", { name: "Clean up" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete unused files" }).click();
+  await expect(page.getByText(/unused files? removed \(.+ freed\)\./)).toBeVisible();
+  expect(sql(`select count(*) from public.attachments where storage_path = '${path}';`)).toBe("0");
+});

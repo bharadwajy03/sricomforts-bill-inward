@@ -474,6 +474,11 @@ isOneToOne: false
 "undo_settlement":
 { Args: { "p_settlement_id": string }; Returns: number
                            },
+"unused_attachment_files":
+{ Args: { "p_min_age"?: string }; Returns: {
+              "attachment_id": string,"size_kb": number,"storage_path": string
+            }[]
+                           },
 "user_display_names":
 { Args: { "p_ids": (string)[] }; Returns: {
               "full_name": string,"id": string
