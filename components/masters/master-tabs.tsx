@@ -144,6 +144,7 @@ export function billTypeFormFields(categories: CategoryRow[], row: BillTypeRow |
       required: true,
       options: activeOptions(categories, (c) => c.name, row?.category_id),
       placeholder: "Choose a category",
+      emptyMessage: "No categories yet: add one in Master Data → Categories first",
     },
     { name: "name", label: "Bill type name", kind: "text", required: true, placeholder: "e.g. Tea & Snacks Bill", maxLength: 80 },
     {

@@ -34,7 +34,12 @@ export type FieldDef = {
   disabled?: boolean;
 } & (
   | { kind: "text"; inputMode?: "text" | "numeric" | "decimal" | "tel"; uppercase?: boolean; maxLength?: number; prefix?: string }
-  | { kind: "select"; options: { value: string; label: string }[] }
+  | {
+      kind: "select";
+      options: { value: string; label: string }[];
+      /** Shown (and the list disabled) when there is nothing to choose yet. */
+      emptyMessage?: string;
+    }
   | { kind: "switch" }
   | { kind: "password" }
 );
@@ -150,10 +155,12 @@ function EntityForm({ onOpenChange, title, description, fields, defaultValues, s
                         field.onChange(v);
                         field.onBlur();
                       }}
-                      disabled={submitting || def.disabled}
+                      disabled={submitting || def.disabled || def.options.length === 0}
                     >
                       <SelectTrigger id={id} className="w-full" aria-invalid={invalid} onBlur={field.onBlur}>
-                        <SelectValue placeholder={def.placeholder ?? "Select…"} />
+                        <SelectValue
+                          placeholder={def.options.length === 0 ? (def.emptyMessage ?? "Nothing to choose yet") : (def.placeholder ?? "Select…")}
+                        />
                       </SelectTrigger>
                       <SelectContent>
                         {def.options.map((o) => (
