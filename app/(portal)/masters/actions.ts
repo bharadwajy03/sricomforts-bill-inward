@@ -8,7 +8,6 @@ import {
   categorySchema,
   contractorSchema,
   driverSchema,
-  passwordResetSchema,
   siteSchema,
   staffSchema,
   userCreateSchema,
@@ -126,7 +125,9 @@ export async function setMasterActive(entity: MasterEntity, id: string, active: 
 }
 
 // ---------------------------------------------------------------------------
-// Users (admins only) — see migration 0009_admin_user_functions
+// Users (admins only) — see migrations 0009_admin_user_functions and
+// 0016_default_password: new and reset logins get DEFAULT_PASSWORD and must
+// choose their own at the next sign-in.
 // ---------------------------------------------------------------------------
 
 const USER_DUPLICATE = "This username is already taken.";
@@ -135,14 +136,13 @@ export async function createUser(values: unknown): Promise<ActionResult> {
   await requireAdmin();
   const parsed = userCreateSchema.safeParse(values);
   if (!parsed.success) return invalid(parsed.error);
-  const { username, full_name, role, password } = parsed.data;
+  const { username, full_name, role } = parsed.data;
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("admin_create_user", {
     p_username: username,
     p_full_name: full_name,
     p_role: role,
-    p_password: password,
   });
   if (error) {
     if (error.code === "23505") return { ok: false, error: USER_DUPLICATE, fieldErrors: { username: USER_DUPLICATE } };
@@ -179,14 +179,13 @@ export async function setUserActive(id: string, active: boolean): Promise<Action
   return { ok: true, message: active ? "User activated." : "User deactivated and signed out." };
 }
 
-export async function resetUserPassword(id: string, values: unknown): Promise<ActionResult> {
+export async function resetUserPassword(id: string): Promise<ActionResult> {
   await requireAdmin();
   if (!idSchema.safeParse(id).success) return { ok: false, error: "Invalid user." };
-  const parsed = passwordResetSchema.safeParse(values);
-  if (!parsed.success) return invalid(parsed.error);
 
   const supabase = await createClient();
-  const { error } = await supabase.rpc("admin_set_password", { p_user_id: id, p_password: parsed.data.password });
+  const { error } = await supabase.rpc("admin_reset_password", { p_user_id: id });
   if (error) return dbFailure(error, USER_DUPLICATE);
-  return { ok: true, message: "Password changed. The user has been signed out everywhere." };
+  refresh();
+  return { ok: true, message: "Password reset to the default. The user has been signed out everywhere." };
 }

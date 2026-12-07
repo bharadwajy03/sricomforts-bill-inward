@@ -215,14 +215,14 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "created_at": string,"email": string | null,"full_name": string,"id": string,"is_active": boolean,"role": Database["public"]['Enums']["app_role"],"updated_at": string,"username": string
+                    "created_at": string,"email": string | null,"full_name": string,"id": string,"is_active": boolean,"must_change_password": boolean,"role": Database["public"]['Enums']["app_role"],"updated_at": string,"username": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"email"?: string | null,"full_name"?: string,"id": string,"is_active"?: boolean,"role"?: Database["public"]['Enums']["app_role"],"updated_at"?: string,"username": string
+                    "created_at"?: string,"email"?: string | null,"full_name"?: string,"id": string,"is_active"?: boolean,"must_change_password"?: boolean,"role"?: Database["public"]['Enums']["app_role"],"updated_at"?: string,"username": string
                   }
                   Update: {
-                    "created_at"?: string,"email"?: string | null,"full_name"?: string,"id"?: string,"is_active"?: boolean,"role"?: Database["public"]['Enums']["app_role"],"updated_at"?: string,"username"?: string
+                    "created_at"?: string,"email"?: string | null,"full_name"?: string,"id"?: string,"is_active"?: boolean,"must_change_password"?: boolean,"role"?: Database["public"]['Enums']["app_role"],"updated_at"?: string,"username"?: string
                   }
                   Relationships: [
                     
@@ -400,10 +400,13 @@ isOneToOne: false
           }
           Functions: {
             "admin_create_user":
-{ Args: { "p_full_name": string,"p_password": string,"p_role": Database["public"]['Enums']["app_role"],"p_username": string }; Returns: string
+{ Args: { "p_full_name": string,"p_role": Database["public"]['Enums']["app_role"],"p_username": string }; Returns: string
                            },
-"admin_set_password":
-{ Args: { "p_password": string,"p_user_id": string }; Returns: undefined
+"admin_reset_password":
+{ Args: { "p_user_id": string }; Returns: undefined
+                           },
+"change_own_password":
+{ Args: { "p_current": string,"p_new": string }; Returns: undefined
                            },
 "check_portal_password":
 { Args: { "p_password": string }; Returns: undefined
@@ -416,6 +419,9 @@ isOneToOne: false
                            },
 "is_admin":
 { Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"portal_default_password":
+{ Args: Record<PropertyKey, never>; Returns: string
                            },
 "search_bills":
 { Args: { "p_bill_type"?: string,"p_category"?: string,"p_from"?: string,"p_gs"?: string,"p_party_id"?: string,"p_party_kind"?: Database["public"]['Enums']["party_kind"],"p_party_name"?: string,"p_q"?: string,"p_settlement"?: Database["public"]['Enums']["settlement_mode"],"p_site"?: string,"p_status"?: Database["public"]['Enums']["bill_status"],"p_to"?: string }; Returns: {

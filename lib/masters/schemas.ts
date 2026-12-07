@@ -151,11 +151,28 @@ export const driverSchema = z.object({
 // Users (admin only)
 // ---------------------------------------------------------------------------
 
+/**
+ * Every new or reset login starts with this password and must replace it at
+ * the first sign-in. Keep in sync with public.portal_default_password()
+ * (migration 0016). Not a secret: the admin hands it over with the username.
+ */
+export const DEFAULT_PASSWORD = "123456";
+
+/** Policy for a password the user chooses (mirrors public.check_portal_password). */
 export const passwordSchema = z
   .string()
   .min(10, "Password must be at least 10 characters.")
   .max(72, "Password must be at most 72 characters.")
   .refine((v) => /[A-Za-z]/.test(v) && /[0-9]/.test(v), "Password must contain both letters and digits.");
+
+export const changePasswordSchema = z
+  .object({
+    current: z.string().min(1, "Enter your current password."),
+    password: passwordSchema,
+    confirm: z.string(),
+  })
+  .refine((v) => v.password === v.confirm, { path: ["confirm"], message: "The two new passwords do not match." })
+  .refine((v) => v.password !== v.current, { path: ["password"], message: "Choose a password different from the current one." });
 
 const roleValue = enumValue(["admin", "clerk"] as const, "Choose a role.");
 
@@ -169,25 +186,9 @@ export const userCreateSchema = z.object({
     ),
   full_name: required("Full name", 2, 100),
   role: roleValue,
-  password: passwordSchema,
 });
 
 export const userUpdateSchema = z.object({
   full_name: required("Full name", 2, 100),
   role: roleValue,
 });
-
-export const passwordResetSchema = z.object({ password: passwordSchema });
-
-/** Generates a readable temporary password that satisfies the policy. */
-export function generatePassword(): string {
-  const letters = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ";
-  const digits = "23456789";
-  const all = letters + digits;
-  const bytes = new Uint32Array(12);
-  crypto.getRandomValues(bytes);
-  const chars = Array.from(bytes, (b) => all[b % all.length]);
-  chars[3] = digits[bytes[3] % digits.length];
-  chars[8] = letters[bytes[8] % letters.length];
-  return chars.join("");
-}

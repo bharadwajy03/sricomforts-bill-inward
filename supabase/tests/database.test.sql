@@ -7,7 +7,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
 
-select plan(58);
+select plan(65);
 
 -- ---------------------------------------------------------------------------
 -- Test users (profile rows are created by the on_auth_user_created trigger)
@@ -163,11 +163,11 @@ select throws_ok($$
 $$, '42501', 'Only an admin can undo a settlement.', 'Clerk cannot undo a settlement');
 
 select throws_ok($$
-  select public.admin_create_user('sneaky', 'Sneaky Admin', 'admin', 'Password2026x')
+  select public.admin_create_user('sneaky', 'Sneaky Admin', 'admin')
 $$, '42501', 'Only an admin can add users.', 'Clerk cannot create logins');
 
 select throws_ok($$
-  select public.admin_set_password('aaaaaaaa-0000-4000-8000-000000000001', 'Password2026x')
+  select public.admin_reset_password('aaaaaaaa-0000-4000-8000-000000000001')
 $$, '42501', 'Only an admin can reset passwords.', 'Clerk cannot reset passwords');
 
 select throws_ok($$
@@ -250,7 +250,7 @@ select throws_ok($$
 $$, 'P0001', 'This settlement has already been undone.', 'A settlement cannot be undone twice');
 
 select lives_ok($$
-  select public.admin_create_user('  Pgtap.User ', 'PgTAP User', 'clerk', 'Password2026x')
+  select public.admin_create_user('  Pgtap.User ', 'PgTAP User', 'clerk')
 $$, 'Admin can create a login');
 
 select is(
@@ -260,8 +260,27 @@ select is(
 );
 
 select throws_ok($$
-  select public.admin_create_user('pgtap.user', 'Again', 'clerk', 'Password2026x')
+  select public.admin_create_user('pgtap.user', 'Again', 'clerk')
 $$, '23505', null, 'Duplicate usernames are refused');
+
+-- Default password: a new login must replace it, a reset brings it back.
+select is((select must_change_password from public.profiles where username = 'pgtap.user'), true,
+  'A new login is asked to change the default password');
+select set_config('request.jwt.claims',
+  (select json_build_object('sub', id, 'role', 'authenticated')::text from public.profiles where username = 'pgtap.user'), true);
+select throws_ok($$ select public.change_own_password('wrong-one', 'Newpass2026x') $$,
+  'P0001', 'Your current password is not correct.', 'Changing the password needs the current one');
+select throws_ok($$ select public.change_own_password('123456', '123456') $$,
+  'P0001', 'Choose a password other than the default one.', 'The default password cannot be kept');
+select lives_ok($$ select public.change_own_password('123456', 'Newpass2026x') $$,
+  'A new user replaces the default password 123456');
+select is((select must_change_password from public.profiles where id = auth.uid()), false,
+  'After choosing a password the user is no longer asked to change it');
+set local request.jwt.claims = '{"sub":"aaaaaaaa-0000-4000-8000-000000000001","role":"authenticated"}';
+select lives_ok($$ select public.admin_reset_password((select id from public.profiles where username = 'pgtap.user')) $$,
+  'Admin resets a password to the default');
+select is((select must_change_password from public.profiles where username = 'pgtap.user'), true,
+  'A reset login must choose a new password again');
 
 select throws_ok($$
   update public.profiles set role = 'clerk' where id = 'aaaaaaaa-0000-4000-8000-000000000001'

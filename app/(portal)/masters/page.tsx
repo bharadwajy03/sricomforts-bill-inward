@@ -37,7 +37,7 @@ async function MastersData() {
     supabase.from("contractors").select("*"),
     supabase.from("drivers").select("*"),
     user.role === "admin"
-      ? supabase.from("profiles").select("id, username, full_name, role, is_active, created_at")
+      ? supabase.from("profiles").select("id, username, full_name, role, is_active, created_at, must_change_password")
       : Promise.resolve({ data: null, error: null }),
   ]);
 

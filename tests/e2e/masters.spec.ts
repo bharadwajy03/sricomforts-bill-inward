@@ -138,59 +138,108 @@ test("staff phone numbers are cleaned up and invalid ones rejected", async ({ pa
   await expect(row.getByText(`E2E-${RUN}`.toUpperCase())).toBeVisible();
 });
 
-test("an admin creates a login, the new user signs in, and the admin resets and deactivates it", async ({ page, browser }) => {
+async function signInRaw(page: Page, username: string, password: string) {
+  await page.goto("/login");
+  await page.getByLabel("Username").fill(username);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+}
+
+async function chooseOwnPassword(page: Page, current: string, next: string) {
+  await expect(page).toHaveURL(/\/change-password$/);
+  await expect(page.getByRole("heading", { name: "Choose your own password" })).toBeVisible();
+  await page.getByLabel(/^Current password/).fill(current);
+  await page.getByLabel("New password", { exact: true }).fill(next);
+  await page.getByLabel("Type the new password again").fill(next);
+  await page.getByRole("button", { name: "Save new password" }).click();
+}
+
+test("an admin creates a login with the default password, the user must replace it, and the admin resets and deactivates it", async ({
+  page,
+  browser,
+}) => {
   const RUN = uid();
+  const OWN = `Own${RUN}pass2026`;
   await signIn(page, "admin");
   await openMasters(page, "Users");
 
   // Own login cannot be deactivated.
   await expect(page.getByRole("row", { name: /admin.*\(you\)/ }).getByRole("switch")).toBeDisabled();
 
+  // No password to type: every new login starts with 123456.
   const username = `e2e${RUN}`;
   await page.getByRole("button", { name: "Add user" }).click();
   const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText(/The password will be 123456/)).toBeVisible();
+  await expect(dialog.getByLabel("Password")).toHaveCount(0);
   await dialog.getByLabel("Username").fill(`  E2E${RUN} `);
   await dialog.getByLabel("Full name").fill("E2E Temp Clerk");
-  const password = await dialog.getByLabel("Password").inputValue();
-  expect(password).toMatch(/^(?=.*[A-Za-z])(?=.*\d).{10,}$/);
   await dialog.getByRole("button", { name: "Create login" }).click();
 
   const creds = page.getByTestId("credentials");
   await expect(creds).toContainText(username);
-  await expect(creds).toContainText(password);
+  await expect(creds).toContainText("123456");
   await page.getByRole("button", { name: "Done" }).click();
-  await expect(page.getByRole("row", { name: new RegExp(username) })).toBeVisible();
+  const row = page.getByRole("row", { name: new RegExp(username) });
+  await expect(row).toContainText("Default password");
 
-  // The new user can sign in (separate browser session).
+  // The new user signs in with 123456 and must choose a password before anything else.
   const other = await browser.newContext();
   const newUser = await other.newPage();
-  await signIn(newUser, username, password);
-  await expect(newUser.getByRole("heading", { name: "Welcome, E2E Temp Clerk" })).toBeVisible();
+  await signInRaw(newUser, username, "123456");
+  await expect(newUser).toHaveURL(/\/change-password$/);
+  await newUser.goto("/inward");
+  await expect(newUser).toHaveURL(/\/change-password$/);
 
-  // Reset the password → the old one stops working.
-  const row = page.getByRole("row", { name: new RegExp(username) });
+  // Keeping 123456 or mistyping the confirmation is refused.
+  await newUser.getByLabel(/^Current password/).fill("123456");
+  await newUser.getByLabel("New password", { exact: true }).fill(OWN);
+  await newUser.getByLabel("Type the new password again").fill(`${OWN}x`);
+  await newUser.getByRole("button", { name: "Save new password" }).click();
+  await expect(newUser.getByText("The two new passwords do not match.")).toBeVisible();
+
+  await chooseOwnPassword(newUser, "123456", OWN);
+  await expect(newUser.getByRole("heading", { name: "Welcome, E2E Temp Clerk" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("row", { name: new RegExp(username) })).not.toContainText("Default password");
+
+  // Admin resets it → the user's own password stops working; 123456 works again and must be replaced.
   await row.getByRole("button", { name: `Reset password for ${username}` }).click();
-  const newPassword = await dialog.getByLabel("Password").inputValue();
-  await dialog.getByRole("button", { name: "Set new password" }).click();
-  await expect(page.getByTestId("credentials")).toContainText(newPassword);
+  await page.getByRole("alertdialog").getByRole("button", { name: "Reset password" }).click();
+  await expect(page.getByTestId("credentials")).toContainText("123456");
   await page.getByRole("button", { name: "Done" }).click();
+  await expect(row).toContainText("Default password");
 
   const fresh = await browser.newContext();
   const check = await fresh.newPage();
-  await check.goto("/login");
-  await check.getByLabel("Username").fill(username);
-  await check.getByLabel("Password").fill(password);
-  await check.getByRole("button", { name: "Sign in" }).click();
+  await signInRaw(check, username, OWN);
   await expect(check.locator('p[role="alert"]')).toHaveText("Incorrect username or password.");
+  await signInRaw(check, username, "123456");
+  await chooseOwnPassword(check, "123456", `${OWN}b`);
+  await expect(check.getByRole("heading", { name: "Welcome, E2E Temp Clerk" })).toBeVisible();
 
-  // Deactivate → the new user's open session is ended on the next page load.
+  // Deactivate → the user's open session is ended on the next page load.
   await row.getByRole("switch", { name: `${username} active` }).click();
   await expect(page.getByText("User deactivated and signed out.")).toBeVisible();
-  await newUser.reload();
-  await expect(newUser).toHaveURL(/\/login/);
+  await check.reload();
+  await expect(check).toHaveURL(/\/login/);
 
   await other.close();
   await fresh.close();
+});
+
+test("any user can change their own password from the header", async ({ page }) => {
+  await signIn(page, "clerk");
+  await page.getByRole("link", { name: "Change password" }).click();
+  await expect(page.getByRole("heading", { name: "Change password" })).toBeVisible();
+  // A wrong current password changes nothing.
+  await page.getByLabel("Current password").fill("not-my-password1");
+  await page.getByLabel("New password", { exact: true }).fill("Another2026pass");
+  await page.getByLabel("Type the new password again").fill("Another2026pass");
+  await page.getByRole("button", { name: "Save new password" }).click();
+  await expect(page.getByText("Your current password is not correct.")).toBeVisible();
+  await page.getByRole("link", { name: "Back to the portal" }).click();
+  await expect(page.getByRole("heading", { name: /^Welcome,/ })).toBeVisible();
 });
 
 test("a save after the session has ended goes to the login page", async ({ page, context }) => {

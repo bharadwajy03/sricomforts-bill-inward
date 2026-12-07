@@ -516,6 +516,7 @@ proxy.ts
 9. **User management stays inside the database** (05/12/2026): admins add users and reset passwords in Master Data → Users through admin-checked database functions. The Supabase secret key is never given to the web app; `scripts/create-users.mjs` remains for creating the very first admin.
 10. **No Site Tracker page** (05/12/2026): the owner does not need it. Per-site totals and the Grow Smart lookup come from the Inward Register filters (and the dashboard site table in Phase 11).
 11. **Labour attendance is a simple bill** (05/12/2026): no Labor Attendance page or month tracker. The existing attendance type was renamed **Labour Attendance** and is an ordinary bill type (clerks can edit or deactivate it like any other).
+12. **Default password 123456** (07/12/2026): the admin adds or resets a login without typing a password. It gets `123456`, and the user must choose their own (≥ 10 characters, letters and digits) at the next sign-in before any page opens (migration `0016_default_password`). Everyone can change their own password from the header. Admins keep full control: everything a clerk can do, plus approvals, payments, editing or deleting bills at any stage, back-dated entries and users.
 
 ## Branding
 

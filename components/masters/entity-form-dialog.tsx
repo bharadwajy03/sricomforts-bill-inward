@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Controller, useForm, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { KeyRound, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import type { z } from "zod";
 import { Button } from "@/components/ui/button";
@@ -20,7 +20,6 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import type { ActionResult } from "@/app/(portal)/masters/actions";
-import { generatePassword } from "@/lib/masters/schemas";
 
 export type FormValues = Record<string, string | boolean>;
 
@@ -41,7 +40,6 @@ export type FieldDef = {
       emptyMessage?: string;
     }
   | { kind: "switch" }
-  | { kind: "password" }
 );
 
 type Props = {
@@ -170,30 +168,6 @@ function EntityForm({ onOpenChange, title, description, fields, defaultValues, s
                         ))}
                       </SelectContent>
                     </Select>
-                  ) : def.kind === "password" ? (
-                    <div className="flex gap-2">
-                      <Input
-                        id={id}
-                        name={field.name}
-                        ref={field.ref}
-                        value={String(field.value)}
-                        onChange={field.onChange}
-                        onBlur={field.onBlur}
-                        aria-invalid={invalid}
-                        autoComplete="new-password"
-                        spellCheck={false}
-                        className="font-mono"
-                        disabled={submitting || def.disabled}
-                      />
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() => form.setValue(def.name, generatePassword(), { shouldValidate: true })}
-                        disabled={submitting || def.disabled}
-                      >
-                        <KeyRound /> Generate
-                      </Button>
-                    </div>
                   ) : (
                     <div className="relative">
                       {def.prefix && (

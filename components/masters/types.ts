@@ -10,7 +10,7 @@ export type ContractorRow = Tables["contractors"]["Row"];
 export type DriverRow = Tables["drivers"]["Row"];
 export type UserRow = Pick<
   Tables["profiles"]["Row"],
-  "id" | "username" | "full_name" | "role" | "is_active" | "created_at"
+  "id" | "username" | "full_name" | "role" | "is_active" | "created_at" | "must_change_password"
 >;
 
 export type MastersData = {

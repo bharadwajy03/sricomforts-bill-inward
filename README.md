@@ -119,7 +119,7 @@ The office uses it from any PC through a web address.
    Remove-Item Env:SUPABASE_SECRET_KEY
    ```
    The script prints a generated password once. After that, the admin
-   creates every other login in **Master Data → Users**.
+   creates every other login in **Master Data → Users** (see section 3).
 6. **Sign in once** as that admin to confirm that the username login works
    on the hosted project.
 
@@ -150,10 +150,26 @@ portal belongs on a paid plan or another Node.js host. Any host that runs
 
 ## 3. Running the portal day to day
 
-- **Users:** in **Master Data → Users**, admins add logins (with a generated
-  password to hand over), reset passwords, change roles and deactivate
-  people. A deactivated user is signed out everywhere at once.
-- **Forgotten password:** the admin resets it. There is no email reset.
+- **Users:** in **Master Data → Users**, admins add logins, reset passwords,
+  change roles and deactivate people. A deactivated user is signed out
+  everywhere at once.
+- **Default password `123456`:** every new login, and every login an admin
+  resets, gets the password `123456`. At the next sign-in the user must
+  choose their own (at least 10 characters, letters and digits) before they
+  can open any page. Until then the Users list marks them *Default password*.
+  The default is set in `public.portal_default_password()` (migration 0016)
+  and shown by `DEFAULT_PASSWORD` in `lib/masters/schemas.ts`.
+- **Change password:** anyone can change their own password with the
+  **Change password** button in the header. Their other PCs are signed out.
+- **Forgotten password:** the admin resets it to `123456`. There is no email reset.
+- **What an admin can do:** everything an inward clerk can, plus:
+  - approve bills and record or undo payments;
+  - edit or delete a bill at any stage (a settled bill is deleted by first
+    undoing its payment in the Credit Ledger);
+  - enter bills older than 31 days;
+  - manage users;
+  - clean up unused files.
+  - Only the audit history (who changed what, when) cannot be edited by anyone.
 - **Unused attachment files:** an attached photo becomes unused when a form
   is abandoned before saving. Admins see a notice on the Dashboard, and
   **Clean up** deletes files older than a day that no bill uses.
