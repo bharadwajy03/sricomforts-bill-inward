@@ -11,7 +11,7 @@ const OFFICE_CATEGORY = "11111111-0000-4000-8000-000000000001";
 const uid = () => Math.random().toString(36).slice(2, 8).toUpperCase();
 
 function sql(statement: string) {
-  return execSync("docker exec -i supabase_db_sricomforts-bill-inward psql -U postgres -q -At -v ON_ERROR_STOP=1", {
+  return execSync("docker exec -i supabase_db_sricomforts-bill-inward psql -U postgres -q -At -v ON_ERROR_STOP=1 -c \"set timezone = 'Asia/Kolkata'\" -f -", {
     input: statement,
     encoding: "utf8",
   }).trim();

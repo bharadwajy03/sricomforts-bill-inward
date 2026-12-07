@@ -6,8 +6,10 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set search_path = public, extensions;
+-- current_date must be India's date, like the portal (UTC is 5½ hours behind).
+set local timezone = 'Asia/Kolkata';
 
-select plan(65);
+select plan(66);
 
 -- ---------------------------------------------------------------------------
 -- Test users (profile rows are created by the on_auth_user_created trigger)
@@ -21,7 +23,11 @@ values
   ('aaaaaaaa-0000-4000-8000-000000000003', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
    'former.test@example.test', '{}', '{}', now(), now());
 
-update public.profiles set is_active = false where id = 'aaaaaaaa-0000-4000-8000-000000000003';
+-- New accounts start inactive (migration 0018); the admin paths switch them on.
+select is((select bool_or(is_active) from public.profiles where email like '%.test@example.test'), false,
+  'A new account (e.g. a self-sign-up) starts inactive');
+update public.profiles set is_active = true
+ where id in ('aaaaaaaa-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-000000000002');
 -- Make the test admin the only active admin (other local logins may exist; rolled back at the end).
 update public.profiles set is_active = false
  where role = 'admin' and id <> 'aaaaaaaa-0000-4000-8000-000000000001';
@@ -254,8 +260,8 @@ select lives_ok($$
 $$, 'Admin can create a login');
 
 select is(
-  (select role::text || ':' || full_name from public.profiles where username = 'pgtap.user'),
-  'clerk:PgTAP User',
+  (select role::text || ':' || full_name || ':' || is_active from public.profiles where username = 'pgtap.user'),
+  'clerk:PgTAP User:true',
   'Admin creates a login (username normalised, profile filled)'
 );
 

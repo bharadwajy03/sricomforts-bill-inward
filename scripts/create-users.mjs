@@ -99,8 +99,9 @@ if (error) {
 }
 
 // The Auth server applies app_metadata after the row insert, so the sign-up
-// trigger always creates a clerk. Set the intended role on the profile now.
-const { error: roleError } = await supabase.from("profiles").update({ role }).eq("id", created.user.id);
+// trigger always creates an inactive clerk (migration 0018). Set the intended
+// role and switch the login on now.
+const { error: roleError } = await supabase.from("profiles").update({ role, is_active: true }).eq("id", created.user.id);
 if (roleError) {
   console.error(`User created but setting the role to ${role} failed:`, roleError.message);
   process.exit(1);

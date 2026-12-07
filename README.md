@@ -200,6 +200,9 @@ portal belongs on a paid plan or another Node.js host. Any host that runs
   whoever is signed in. Clerks cannot approve, settle, delete approved bills
   or manage users, even by calling the API directly. `npm run db:test`
   checks this.
+- **Sign-ups:** keep *Allow new users to sign up* off. Even if it is on, a
+  self-registered account starts **inactive** and sees nothing (migration
+  0018); it appears in Master Data → Users, where it can be left inactive.
 - **Keys:** the web app only has the **publishable** key. The **secret** key
   is used only by `scripts/create-users.mjs`, from shell variables, on a
   trusted PC.
