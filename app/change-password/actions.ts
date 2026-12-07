@@ -9,12 +9,9 @@ export type ChangePasswordState = { error?: string; fieldErrors?: Record<string,
 /**
  * The signed-in user replaces their own password (public.change_own_password:
  * checks the current one, applies the policy, signs out their other PCs and
- * clears "must change password"). Then back to the portal. (Sign-in sends
- * a flagged user straight here, so no portal page is cached as a redirect.)
+ * updates the "Default password" marker). Then back to the portal.
  */
 export async function changePassword(_prev: ChangePasswordState, formData: FormData): Promise<ChangePasswordState> {
-  // Not getSignedInUser(): it is cached per request, and the redirect below
-  // renders "/" in this same request, which must see the cleared flag.
   const supabase = await createClient();
   const {
     data: { user },

@@ -3,15 +3,12 @@ import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getSignedInUser } from "@/lib/auth/session";
+import { getCurrentUser } from "@/lib/auth/session";
 import { ChangePasswordForm } from "./change-password-form";
 
 export const metadata: Metadata = { title: "Change password" };
 
-/**
- * Outside the portal frame on purpose: a user who still has the default
- * password is sent here by getCurrentUser() and can do nothing else first.
- */
+/** Optional: any user can change their own password from the header. */
 export default function ChangePasswordPage() {
   return (
     <main className="flex flex-1 items-center justify-center p-4">
@@ -33,37 +30,21 @@ export default function ChangePasswordPage() {
 }
 
 async function Content() {
-  const user = await getSignedInUser();
-  const forced = user.mustChangePassword;
+  const user = await getCurrentUser();
 
   return (
     <>
       <div className="space-y-1.5 text-center">
-        <h1 className="text-lg font-semibold text-brand-navy">{forced ? "Choose your own password" : "Change password"}</h1>
-        <p className="text-sm text-muted-foreground">
-          {forced ? (
-            <>
-              Welcome, {user.fullName}. You signed in with the default password. Choose your own before you continue.
-            </>
-          ) : (
-            <>Signed in as {user.username}. Your other PCs will be signed out.</>
-          )}
-        </p>
+        <h1 className="text-lg font-semibold text-brand-navy">Change password</h1>
+        <p className="text-sm text-muted-foreground">Signed in as {user.username}. Your other PCs will be signed out.</p>
       </div>
 
-      <ChangePasswordForm forced={forced} />
+      <ChangePasswordForm />
 
-      <div className="flex justify-center gap-4 text-sm">
-        {!forced && (
-          <Link href="/" className="text-muted-foreground underline-offset-4 hover:underline">
-            Back to the portal
-          </Link>
-        )}
-        <form action="/logout" method="post">
-          <button type="submit" className="text-muted-foreground underline-offset-4 hover:underline">
-            Sign out
-          </button>
-        </form>
+      <div className="flex justify-center text-sm">
+        <Link href="/" className="text-muted-foreground underline-offset-4 hover:underline">
+          Back to the portal
+        </Link>
       </div>
     </>
   );

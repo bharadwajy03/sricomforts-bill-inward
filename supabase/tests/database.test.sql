@@ -263,24 +263,24 @@ select throws_ok($$
   select public.admin_create_user('pgtap.user', 'Again', 'clerk')
 $$, '23505', null, 'Duplicate usernames are refused');
 
--- Default password: a new login must replace it, a reset brings it back.
+-- Default password: a new login starts on it (marked), changing it is optional.
 select is((select must_change_password from public.profiles where username = 'pgtap.user'), true,
-  'A new login is asked to change the default password');
+  'A new login is marked as using the default password');
 select set_config('request.jwt.claims',
   (select json_build_object('sub', id, 'role', 'authenticated')::text from public.profiles where username = 'pgtap.user'), true);
 select throws_ok($$ select public.change_own_password('wrong-one', 'Newpass2026x') $$,
   'P0001', 'Your current password is not correct.', 'Changing the password needs the current one');
-select throws_ok($$ select public.change_own_password('123456', '123456') $$,
-  'P0001', 'Choose a password other than the default one.', 'The default password cannot be kept');
-select lives_ok($$ select public.change_own_password('123456', 'Newpass2026x') $$,
-  'A new user replaces the default password 123456');
+select throws_ok($$ select public.change_own_password('123456', 'abc12') $$,
+  'P0001', 'Password must be at least 6 characters.', 'A password needs at least 6 characters');
+select lives_ok($$ select public.change_own_password('123456', 'simple') $$,
+  'A simple password (no digits or capitals) is accepted');
 select is((select must_change_password from public.profiles where id = auth.uid()), false,
-  'After choosing a password the user is no longer asked to change it');
+  'After changing it the login is no longer marked as default');
 set local request.jwt.claims = '{"sub":"aaaaaaaa-0000-4000-8000-000000000001","role":"authenticated"}';
 select lives_ok($$ select public.admin_reset_password((select id from public.profiles where username = 'pgtap.user')) $$,
   'Admin resets a password to the default');
 select is((select must_change_password from public.profiles where username = 'pgtap.user'), true,
-  'A reset login must choose a new password again');
+  'A reset login is marked as using the default password again');
 
 select throws_ok($$
   update public.profiles set role = 'clerk' where id = 'aaaaaaaa-0000-4000-8000-000000000001'

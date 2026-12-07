@@ -145,21 +145,21 @@ async function signInRaw(page: Page, username: string, password: string) {
   await page.getByRole("button", { name: "Sign in" }).click();
 }
 
-async function chooseOwnPassword(page: Page, current: string, next: string) {
-  await expect(page).toHaveURL(/\/change-password$/);
-  await expect(page.getByRole("heading", { name: "Choose your own password" })).toBeVisible();
-  await page.getByLabel(/^Current password/).fill(current);
+async function changeOwnPassword(page: Page, current: string, next: string) {
+  await page.getByRole("link", { name: "Change password" }).click();
+  await expect(page.getByRole("heading", { name: "Change password" })).toBeVisible();
+  await page.getByLabel("Current password").fill(current);
   await page.getByLabel("New password", { exact: true }).fill(next);
   await page.getByLabel("Type the new password again").fill(next);
   await page.getByRole("button", { name: "Save new password" }).click();
 }
 
-test("an admin creates a login with the default password, the user must replace it, and the admin resets and deactivates it", async ({
+test("an admin creates a login with the default password, the user may change it, and the admin resets and deactivates it", async ({
   page,
   browser,
 }) => {
   const RUN = uid();
-  const OWN = `Own${RUN}pass2026`;
+  const OWN = `own${RUN}`; // simple passwords are allowed
   await signIn(page, "admin");
   await openMasters(page, "Users");
 
@@ -183,27 +183,29 @@ test("an admin creates a login with the default password, the user must replace 
   const row = page.getByRole("row", { name: new RegExp(username) });
   await expect(row).toContainText("Default password");
 
-  // The new user signs in with 123456 and must choose a password before anything else.
+  // The new user signs in with 123456 and can use the portal straight away.
   const other = await browser.newContext();
   const newUser = await other.newPage();
   await signInRaw(newUser, username, "123456");
-  await expect(newUser).toHaveURL(/\/change-password$/);
+  await expect(newUser.getByRole("heading", { name: "Welcome, E2E Temp Clerk" })).toBeVisible();
   await newUser.goto("/inward");
-  await expect(newUser).toHaveURL(/\/change-password$/);
+  await expect(newUser).toHaveURL(/\/inward$/);
 
-  // Keeping 123456 or mistyping the confirmation is refused.
-  await newUser.getByLabel(/^Current password/).fill("123456");
+  // Changing it is optional; a mistyped confirmation is refused.
+  await newUser.goto("/change-password");
+  await newUser.getByLabel("Current password").fill("123456");
   await newUser.getByLabel("New password", { exact: true }).fill(OWN);
   await newUser.getByLabel("Type the new password again").fill(`${OWN}x`);
   await newUser.getByRole("button", { name: "Save new password" }).click();
   await expect(newUser.getByText("The two new passwords do not match.")).toBeVisible();
 
-  await chooseOwnPassword(newUser, "123456", OWN);
+  await newUser.goto("/");
+  await changeOwnPassword(newUser, "123456", OWN);
   await expect(newUser.getByRole("heading", { name: "Welcome, E2E Temp Clerk" })).toBeVisible();
   await page.reload();
   await expect(page.getByRole("row", { name: new RegExp(username) })).not.toContainText("Default password");
 
-  // Admin resets it → the user's own password stops working; 123456 works again and must be replaced.
+  // Admin resets it → the user's own password stops working; 123456 works again.
   await row.getByRole("button", { name: `Reset password for ${username}` }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Reset password" }).click();
   await expect(page.getByTestId("credentials")).toContainText("123456");
@@ -215,7 +217,6 @@ test("an admin creates a login with the default password, the user must replace 
   await signInRaw(check, username, OWN);
   await expect(check.locator('p[role="alert"]')).toHaveText("Incorrect username or password.");
   await signInRaw(check, username, "123456");
-  await chooseOwnPassword(check, "123456", `${OWN}b`);
   await expect(check.getByRole("heading", { name: "Welcome, E2E Temp Clerk" })).toBeVisible();
 
   // Deactivate → the user's open session is ended on the next page load.

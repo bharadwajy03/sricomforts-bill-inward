@@ -154,9 +154,10 @@ portal belongs on a paid plan or another Node.js host. Any host that runs
   change roles and deactivate people. A deactivated user is signed out
   everywhere at once.
 - **Default password `123456`:** every new login, and every login an admin
-  resets, gets the password `123456`. At the next sign-in the user must
-  choose their own (at least 10 characters, letters and digits) before they
-  can open any page. Until then the Users list marks them *Default password*.
+  resets, gets the password `123456`. Users can keep it or change it
+  themselves; nobody is forced. The Users list marks logins still on it as
+  *Default password*. A chosen password needs at least 6 characters, any
+  characters (no capital/digit rules).
   The default is set in `public.portal_default_password()` (migration 0016)
   and shown by `DEFAULT_PASSWORD` in `lib/masters/schemas.ts`.
 - **Change password:** anyone can change their own password with the

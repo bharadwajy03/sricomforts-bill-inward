@@ -5,19 +5,18 @@ import { LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { DEFAULT_PASSWORD } from "@/lib/masters/schemas";
 import { changePassword, type ChangePasswordState } from "./actions";
 
 const FIELDS = [
   { name: "current", autoComplete: "current-password" },
-  { name: "password", autoComplete: "new-password", hint: "At least 10 characters, with letters and digits." },
+  { name: "password", autoComplete: "new-password", hint: "At least 6 characters. Any letters, digits or symbols." },
   { name: "confirm", autoComplete: "new-password" },
 ] as const;
 
-export function ChangePasswordForm({ forced }: { forced: boolean }) {
+export function ChangePasswordForm() {
   const [state, action, pending] = useActionState<ChangePasswordState, FormData>(changePassword, {});
   const labels = {
-    current: forced ? `Current password (${DEFAULT_PASSWORD})` : "Current password",
+    current: "Current password",
     password: "New password",
     confirm: "Type the new password again",
   };

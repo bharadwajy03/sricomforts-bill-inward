@@ -35,7 +35,7 @@ type Credentials = { username: string; title: string };
 
 /**
  * Portal logins (admin only). New and reset logins get the default password
- * (DEFAULT_PASSWORD); the user must choose their own at the next sign-in.
+ * (DEFAULT_PASSWORD); users may change it themselves from the header.
  * There is no email, so the admin hands the username over in person.
  * Usernames cannot be changed later.
  */
@@ -66,7 +66,7 @@ export function UsersTab({ users, currentUserId }: { users: UserRow[]; currentUs
         <span className="flex flex-wrap items-center gap-2">
           <span className="font-medium">{r.full_name}</span>
           {r.must_change_password && (
-            <Badge variant="outline" title="Still has the default password; will be asked to change it at sign-in">
+            <Badge variant="outline" title="Still uses the default password">
               Default password
             </Badge>
           )}
@@ -131,7 +131,7 @@ export function UsersTab({ users, currentUserId }: { users: UserRow[]; currentUs
         description={
           row
             ? "The username cannot be changed."
-            : `Create a login for a member of staff. No email is needed. The password will be ${DEFAULT_PASSWORD}; they choose their own at the first sign-in.`
+            : `Create a login for a member of staff. No email is needed. The password will be ${DEFAULT_PASSWORD}; they can change it later if they wish.`
         }
         fields={row ? editFields : createFields}
         defaultValues={
@@ -167,7 +167,7 @@ export function UsersTab({ users, currentUserId }: { users: UserRow[]; currentUs
 function CredentialsDialog({ credentials, onClose }: { credentials: Credentials | null; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
   const text = credentials
-    ? `Bill Inward Portal\nUsername: ${credentials.username}\nPassword: ${DEFAULT_PASSWORD}\nYou will be asked to choose your own password when you sign in.`
+    ? `Bill Inward Portal\nUsername: ${credentials.username}\nPassword: ${DEFAULT_PASSWORD}\nYou can change it anytime with Change password at the top.`
     : "";
 
   async function copy() {
@@ -186,7 +186,7 @@ function CredentialsDialog({ credentials, onClose }: { credentials: Credentials 
         <DialogHeader>
           <DialogTitle>{credentials?.title}</DialogTitle>
           <DialogDescription>
-            Give these details to the user. At the first sign-in they must choose their own password.
+            Give these details to the user. They can change the password later with Change password.
           </DialogDescription>
         </DialogHeader>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-lg border bg-muted/40 p-4 text-sm" data-testid="credentials">
@@ -245,8 +245,8 @@ function ResetPasswordDialog({
           <AlertDialogDescription>
             The password goes back to <span className="font-mono font-semibold text-foreground">{DEFAULT_PASSWORD}</span>.{" "}
             {isSelf
-              ? "You will be signed out and must choose a new password when you sign in again."
-              : "The user is signed out everywhere and must choose a new password at the next sign-in."}
+              ? "You will be signed out; sign in again with the default password."
+              : "The user is signed out everywhere and signs in again with the default password."}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

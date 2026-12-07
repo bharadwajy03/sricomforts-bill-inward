@@ -152,18 +152,17 @@ export const driverSchema = z.object({
 // ---------------------------------------------------------------------------
 
 /**
- * Every new or reset login starts with this password and must replace it at
- * the first sign-in. Keep in sync with public.portal_default_password()
- * (migration 0016). Not a secret: the admin hands it over with the username.
+ * Every new or reset login starts with this password; changing it is up to
+ * the user. Keep in sync with public.portal_default_password() (migration
+ * 0016). Not a secret: the admin hands it over with the username.
  */
 export const DEFAULT_PASSWORD = "123456";
 
-/** Policy for a password the user chooses (mirrors public.check_portal_password). */
+/** Policy for a password the user chooses (mirrors public.check_portal_password, migration 0017). */
 export const passwordSchema = z
   .string()
-  .min(10, "Password must be at least 10 characters.")
-  .max(72, "Password must be at most 72 characters.")
-  .refine((v) => /[A-Za-z]/.test(v) && /[0-9]/.test(v), "Password must contain both letters and digits.");
+  .min(6, "Password must be at least 6 characters.")
+  .max(72, "Password must be at most 72 characters.");
 
 export const changePasswordSchema = z
   .object({
@@ -171,8 +170,7 @@ export const changePasswordSchema = z
     password: passwordSchema,
     confirm: z.string(),
   })
-  .refine((v) => v.password === v.confirm, { path: ["confirm"], message: "The two new passwords do not match." })
-  .refine((v) => v.password !== v.current, { path: ["password"], message: "Choose a password different from the current one." });
+  .refine((v) => v.password === v.confirm, { path: ["confirm"], message: "The two new passwords do not match." });
 
 const roleValue = enumValue(["admin", "clerk"] as const, "Choose a role.");
 
