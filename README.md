@@ -130,8 +130,8 @@ The office uses it from any PC through a web address.
    Supabase → Project Settings → API Keys.
    - `NEXT_PUBLIC_SUPABASE_URL` = `https://<project-ref>.supabase.co`
    - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` = the **publishable** key
-3. **Function region:** set it to **Mumbai (bom1)** under Project Settings →
-   Functions.
+3. **Function region:** already set to **Mumbai (bom1)** by
+   [vercel.json](vercel.json), next to the Supabase database.
 4. **Deploy.** Then put the address Vercel gives you (or your own domain)
    into the Supabase **Site URL**.
 
