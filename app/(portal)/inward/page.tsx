@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { getCurrentUser } from "@/lib/auth/session";
 import { loadBillFormMasters } from "@/lib/bills/load";
 import { PAGE_SIZE, hasFilters, parseRegisterFilters, readPage, toQueryString, toSearchArgs } from "@/lib/bills/register";
+import { withInwardedBy } from "@/lib/bills/register-server";
 import { formatINR, formatNumber } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 
@@ -56,7 +57,7 @@ async function Register({ searchParams }: { searchParams: PageProps<"/inward">["
   if (list.error) throw new Error(`Could not load the register: ${list.error.message}`);
   if (totals.error) throw new Error(`Could not load the totals: ${totals.error.message}`);
 
-  const rows = list.data ?? [];
+  const rows = await withInwardedBy(supabase, list.data ?? []);
   const count = Number(totals.data.bill_count);
   const pages = Math.max(1, Math.ceil(count / PAGE_SIZE));
   const qs = (extra: Record<string, string | number | null>) => toQueryString(filters, extra);

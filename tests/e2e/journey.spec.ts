@@ -66,6 +66,7 @@ test("clerk inwards and matches, admin approves and settles, the bill is then lo
   await page.goto(`/inward?q=${inwardNo}`);
   const row = page.getByRole("row").filter({ hasText: inwardNo });
   await expect(row).toContainText("Inwarded");
+  await expect(row.getByTestId("inwarded-by")).toHaveText("by Local Clerk");
   await row.getByRole("button", { name: `Actions for ${inwardNo}` }).click();
   await page.getByRole("menuitem", { name: "Mark as matched in Grow Smart" }).click();
   await expect(row).toContainText("Matched in Grow Smart");

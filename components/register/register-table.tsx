@@ -121,6 +121,11 @@ export function RegisterTable({ rows, role }: Props) {
                       {r.inward_no}
                     </Link>
                     <div className="text-xs text-muted-foreground">{formatDateTime(r.inward_at)}</div>
+                    {r.inwarded_by && (
+                      <div className="text-xs text-muted-foreground" data-testid="inwarded-by">
+                        by {r.inwarded_by}
+                      </div>
+                    )}
                   </TableCell>
                   <TableCell className="max-w-48 align-top">
                     <div className="truncate font-medium">{r.bill_type_name}</div>

@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { buildRegisterCsv, buildRegisterXlsx, type RegisterRow } from "@/lib/bills/export";
 import { EXPORT_LIMIT, parseRegisterFilters, toSearchArgs } from "@/lib/bills/register";
-import { describeFilters } from "@/lib/bills/register-server";
+import { describeFilters, withInwardedBy } from "@/lib/bills/register-server";
 import { todayISO } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 
@@ -42,6 +42,7 @@ export async function GET(request: NextRequest) {
   }
   const truncated = rows.length > EXPORT_LIMIT;
   if (truncated) rows.length = EXPORT_LIMIT;
+  rows.splice(0, rows.length, ...(await withInwardedBy(supabase, rows)));
 
   const fileBase = `inward-register-${todayISO()}`;
   const headers = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };

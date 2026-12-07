@@ -6,7 +6,8 @@ import type { Database } from "@/lib/database.types";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { SETTLEMENT_MODE_LABELS } from "@/lib/masters/options";
 
-export type RegisterRow = Database["public"]["Views"]["v_bill_register"]["Row"];
+/** A register row plus the name of the user who inwarded it (see withInwardedBy). */
+export type RegisterRow = Database["public"]["Views"]["v_bill_register"]["Row"] & { inwarded_by?: string | null };
 
 const PARTY_TYPE: Record<string, string> = {
   staff: "Engineer / Staff",
@@ -40,6 +41,7 @@ const COLUMNS: Column[] = [
   { header: "Inward No.", width: 18, value: (r) => r.inward_no },
   { header: "Inward Date", width: 12, value: (r) => excelDate(r.inward_date), kind: "date" },
   { header: "Inward Time", width: 10, value: (r) => istTime(r.inward_at) },
+  { header: "Inwarded By", width: 20, value: (r) => r.inwarded_by ?? null },
   { header: "Category", width: 22, value: (r) => r.category_name },
   { header: "Bill Type", width: 26, value: (r) => r.bill_type_name },
   { header: "Applicable To", width: 13, value: (r) => (r.applicable_to === "site" ? "Site" : "Main Office") },
