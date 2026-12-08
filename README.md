@@ -23,6 +23,14 @@ dashboard for management.
 
 ## 1. Run it on this PC (local development)
 
+**Two ways.** (a) *Without Docker:* point `.env.local` at the online **test**
+Supabase project `whiubuhyxqzlwavxbfgb` (demo data, test logins `admin` /
+`clerk`). Just run `npm install` and `npm run dev`. Never point it at the
+live project. (b) *With Docker:* a private Supabase on this PC, set up as
+below. The database, integration and browser tests need (b): copy
+`.env.docker.local` over `.env.local`, start Docker Desktop and run
+`npm run db:start`.
+
 Needs **Node.js 22+**, **Docker Desktop** (running) and Git.
 
 ```powershell
